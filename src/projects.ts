@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { IGNORED } from './buildTracker';
 
 /** `xunit3` : ligne de commande native de xUnit v3 (binaire lancé directement, sans MTP). */
 export type Runner = 'vstest' | 'mtp' | 'xunit3' | 'vitest' | 'jest' | 'angular';
@@ -22,6 +23,8 @@ export interface TestProject {
   angularExclude?: string[];
   /** JS : runner introuvable dans les node_modules (npm install non fait) */
   notInstalled?: boolean;
+  /** .NET : .csproj référencés (ProjectReference, transitivement) */
+  references?: string[];
 }
 
 export function isNodeRunner(r: Runner): boolean { return r === 'vitest' || r === 'jest' || r === 'angular'; }
@@ -80,5 +83,42 @@ export function inspectProject(csproj: string, override: 'auto' | Runner = 'auto
   const framework = ownFramework !== 'unknown' ? ownFramework : detectFramework(content);
   const runner = override === 'auto' ? detectRunner(content, framework) : override;
   const tfms = /<TargetFrameworks?>\s*([^<]+)</i.exec(own)?.[1].split(';').map(s => s.trim()).filter(Boolean) ?? [];
-  return { path: csproj, runner, framework, targetFrameworks: tfms };
+  return { path: csproj, runner, framework, targetFrameworks: tfms, references: projectReferences(csproj) };
+}
+
+/** .csproj référencés par ProjectReference, transitivement (les chemins avec propriétés MSBuild sont ignorés). */
+export function projectReferences(csproj: string, seen = new Set<string>()): string[] {
+  let content: string;
+  try { content = fs.readFileSync(csproj, 'utf8'); } catch { return []; }
+  for (const m of content.matchAll(/<ProjectReference\b[^>]*\bInclude="([^"$]+)"/gi)) {
+    const ref = path.resolve(path.dirname(csproj), m[1].replace(/[\\/]/g, path.sep));
+    if (!seen.has(ref)) { seen.add(ref); projectReferences(ref, seen); }
+  }
+  return [...seen];
+}
+
+/** Fichiers dont la modification peut changer le résultat d'un test .NET. */
+const DOTNET_INPUT = /\.(cs|fs|vb|razor|cshtml|xaml|resx|json|config|csproj|fsproj|vbproj|props|targets)$/i;
+
+/**
+ * Mode watch : projets de test à relancer après l'enregistrement d'un fichier.
+ * - JS : le projet dont la racine (Angular : racine du projet) contient le fichier, le plus profond ;
+ * - .NET : les projets de test qui sont ou référencent le projet du fichier ; tous si le fichier
+ *   n'appartient à aucun projet (Directory.Build.props, global.json…).
+ */
+export function watchTargets(file: string, projects: TestProject[]): string[] {
+  if (IGNORED.test(file)) { return []; }
+  const contains = (dir: string) => { const rel = path.relative(dir, file); return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel); };
+  const jsRoot = (p: TestProject) => path.join(p.root ?? '', p.angularRoot ?? '');
+  const js = projects.filter(p => isNodeRunner(p.runner) && contains(jsRoot(p)));
+  if (js.length) {
+    const deepest = Math.max(...js.map(p => jsRoot(p).length));
+    return js.filter(p => jsRoot(p).length === deepest).map(p => p.path);
+  }
+  if (!DOTNET_INPUT.test(file)) { return []; }
+  const dotnet = projects.filter(p => !isNodeRunner(p.runner));
+  const owners = dotnet.flatMap(p => [p.path, ...(p.references ?? [])]).map(path.dirname).filter(contains);
+  if (owners.length === 0) { return dotnet.map(p => p.path); }
+  const owner = owners.reduce((a, b) => (b.length > a.length ? b : a));
+  return dotnet.filter(p => [p.path, ...(p.references ?? [])].some(c => path.relative(path.dirname(c), owner) === '')).map(p => p.path);
 }

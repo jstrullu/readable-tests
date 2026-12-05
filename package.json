@@ -126,6 +126,18 @@
         "category": "%command.category%"
       },
       {
+        "command": "readableTests.watchOn",
+        "title": "%command.watchOn%",
+        "icon": "$(eye)",
+        "category": "%command.category%"
+      },
+      {
+        "command": "readableTests.watchOff",
+        "title": "%command.watchOff%",
+        "icon": "$(eye-closed)",
+        "category": "%command.category%"
+      },
+      {
         "command": "readableTests.showFailedOnly",
         "title": "%command.showFailedOnly%",
         "icon": "$(error)",
@@ -174,6 +186,16 @@
           "group": "navigation@1"
         },
         {
+          "command": "readableTests.watchOn",
+          "when": "view == readableTests.tree && !readableTests.watching",
+          "group": "navigation@6"
+        },
+        {
+          "command": "readableTests.watchOff",
+          "when": "view == readableTests.tree && readableTests.watching",
+          "group": "navigation@6"
+        },
+        {
           "command": "readableTests.showFailedOnly",
           "when": "view == readableTests.tree && !readableTests.failedOnly",
           "group": "navigation@3"
@@ -220,6 +242,14 @@
         {
           "command": "readableTests.runNode",
           "when": "false"
+        },
+        {
+          "command": "readableTests.watchOn",
+          "when": "!readableTests.watching"
+        },
+        {
+          "command": "readableTests.watchOff",
+          "when": "readableTests.watching"
         },
         {
           "command": "readableTests.goToSource",

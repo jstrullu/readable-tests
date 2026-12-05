@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { t } from './i18n';
 
-const IGNORED = /[\\/](bin|obj|\.git|\.vs|\.vscode|\.idea|node_modules|TestResults|artifacts|\.angular|\.vitest|\.nx|coverage)([\\/]|$)/i;
+export const IGNORED = /[\\/](bin|obj|\.git|\.vs|\.vscode|\.idea|node_modules|TestResults|artifacts|\.angular|\.vitest|\.nx|coverage)([\\/]|$)/i;
 /** Fichiers front-end : sans effet sur un build .NET (évite de recompiler les tests .NET après une modif Angular). */
 const FRONTEND = /\.(ts|tsx|js|jsx|mjs|cjs|vue|svelte|scss|sass|less|css|html)$/i;
 const RESTORE_SENSITIVE = /\.(csproj|fsproj|vbproj|props|targets|sln|slnx)$|[\\/](global\.json|nuget\.config|packages\.lock\.json)$/i;
