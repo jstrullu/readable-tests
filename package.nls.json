@@ -9,6 +9,8 @@
   "command.refresh": "Rediscover Projects",
   "command.filter": "Filter by Name",
   "command.clearFilter": "Clear Filter",
+  "command.watchOn": "Start Watch Mode (rerun tests on save)",
+  "command.watchOff": "Stop Watch Mode",
   "command.showFailedOnly": "Show Failures Only",
   "command.showAll": "Show All Tests",
   "command.runNode": "Run",

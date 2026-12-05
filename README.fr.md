@@ -39,6 +39,7 @@ L'interface suit la langue de VS Code (anglais ou français).
 - **.NET** : un seul build, seulement si nécessaire (cause indiquée), lancement direct des applications de test MTP, variables de `launchSettings.json` appliquées.
 - **JavaScript** : Vitest / Jest / Angular CLI du projet lancés avec `node`, uniquement sur les fichiers et tests sélectionnés.
 - **Projets en parallèle**.
+- **Mode watch** (bouton œil de la vue Tests, désactivé par défaut) : enregistrer un fichier relance uniquement les projets de test concernés — le projet JavaScript qui contient le fichier, ou les projets de test .NET qui sont ou référencent le projet du fichier (tous pour un fichier hors projet, comme `Directory.Build.props`). Les enregistrements rapprochés sont regroupés (1 s) et un enregistrement pendant une exécution déclenche une seule relance à la fin.
 
 ## Prérequis
 
@@ -49,7 +50,7 @@ L'interface suit la langue de VS Code (anglais ou français).
 
 Voir le [README anglais](README.md#settings) : mêmes paramètres, descriptions traduites dans VS Code.
 
-Principales limites : pas de découverte avant la première exécution, pas de débogage, Angular uniquement avec le builder `@angular/build:unit-test` (Vitest, pas Karma), Yarn PnP non pris en charge, workspace approuvé requis.
+Principales limites : pas de découverte avant la première exécution, pas de débogage, Angular uniquement avec le builder `@angular/build:unit-test` (Vitest, pas Karma), Yarn PnP non pris en charge, mode watch déclenché uniquement par les enregistrements dans VS Code, workspace approuvé requis.
 
 ## Confidentialité
 

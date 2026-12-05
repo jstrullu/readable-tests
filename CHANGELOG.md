@@ -2,6 +2,12 @@
 
 All notable changes to this extension are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Watch mode ([#13](https://github.com/jstrullu/readable-tests/issues/13)): an eye button in the Tests view turns it on. Saving a file reruns only the affected test projects — the JavaScript project containing the file, or the .NET test projects that are or reference the file's project (`ProjectReference`, transitively). Saves are debounced (1 s), and a save during a run queues a single rerun. Off by default.
+
 ## [0.4.4] — 2026-11-23
 
 ### Fixed

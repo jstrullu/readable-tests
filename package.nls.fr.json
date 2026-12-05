@@ -9,6 +9,8 @@
   "command.refresh": "Redécouvrir les projets",
   "command.filter": "Filtrer par nom",
   "command.clearFilter": "Effacer le filtre",
+  "command.watchOn": "Activer le mode watch (relancer les tests à l’enregistrement)",
+  "command.watchOff": "Désactiver le mode watch",
   "command.showFailedOnly": "Afficher uniquement les échecs",
   "command.showAll": "Afficher tous les tests",
   "command.runNode": "Lancer",

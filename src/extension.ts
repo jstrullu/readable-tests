@@ -6,7 +6,7 @@ import { BuildTracker, buildSettings, pickSolution, pool } from './buildTracker'
 import { InlineErrors } from './decorations';
 import { DetailsView } from './details';
 import { filterArgs, formatDuration, fullyQualifiedName, jsFullName, projectName, resultKey, RunTarget, summarize, TestResult, TreeNode } from './model';
-import { inspectProject, isNodeRunner, Runner, TestProject } from './projects';
+import { inspectProject, isNodeRunner, Runner, TestProject, watchTargets } from './projects';
 import { TestRunner } from './runner';
 import { inspectNodeFolder, nodeRunnerBin } from './nodeProjects';
 import { clearSourceCache, goToJsTest, goToTest, openLocation, readSnippet, resolveSource } from './source';
@@ -32,6 +32,10 @@ export function activate(context: vscode.ExtensionContext): void {
   const tracker = new BuildTracker();
   let lastTiming: string | undefined;
   let busy = false;
+  let watching = false;
+  /** Mode watch : projets à relancer au prochain déclenchement. */
+  const pending = new Set<string>();
+  let watchTimer: NodeJS.Timeout | undefined;
 
   const tree = new TestTreeProvider(() => [...projects.keys()], () => store.all(), p => {
     const info = projects.get(p);
@@ -83,7 +87,7 @@ export function activate(context: vscode.ExtensionContext): void {
       ? t('Filter: {0}', [f.failedOnly ? t('failures only') : '', f.text ? `"${f.text}"` : ''].filter(Boolean).join(' + '))
       : undefined;
     if (done.length === 0) { status.hide(); return; }
-    status.text = `$(beaker) $(pass) ${s.passed}  $(error) ${s.failed}${s.skipped ? `  $(circle-slash) ${s.skipped}` : ''}`;
+    status.text = `${watching ? '$(eye) ' : ''}$(beaker) $(pass) ${s.passed}  $(error) ${s.failed}${s.skipped ? `  $(circle-slash) ${s.skipped}` : ''}`;
     status.tooltip = t('Tests — elapsed {0} (sum of tests {1})', formatDuration(s.elapsedMs), formatDuration(s.durationMs))
       + (lastTiming ? '\n' + t('Last run: {0}', lastTiming) : '');
     status.backgroundColor = s.failed > 0 ? new vscode.ThemeColor('statusBarItem.errorBackground') : undefined;
@@ -151,6 +155,33 @@ export function activate(context: vscode.ExtensionContext): void {
     if (busy) { void vscode.window.showWarningMessage(t('A run is already in progress.')); return; }
     busy = true;
     try { await runJobs(jobs); } finally { busy = false; }
+    // Enregistrement pendant l'exécution : une seule relance, avec le code le plus récent.
+    if (watching && pending.size) { watchRun(); }
+  };
+
+  const watchRun = () => {
+    if (busy) { return; }
+    const jobs = [...pending].filter(p => projects.has(p) && !projects.get(p)!.notInstalled)
+      .map(p => ({ project: p, target: { kind: 'all' } as RunTarget }));
+    pending.clear();
+    if (jobs.length) { void run(jobs); }
+  };
+
+  context.subscriptions.push(vscode.workspace.onDidSaveTextDocument(doc => {
+    if (!watching || doc.uri.scheme !== 'file') { return; }
+    const targets = watchTargets(doc.uri.fsPath, [...projects.values()]);
+    if (targets.length === 0) { return; }
+    targets.forEach(p => pending.add(p));
+    clearTimeout(watchTimer);
+    // Plusieurs enregistrements rapprochés (Enregistrer tout, formatage) : une seule exécution.
+    watchTimer = setTimeout(watchRun, 1000);
+  }), { dispose: () => clearTimeout(watchTimer) });
+
+  const setWatching = async (on: boolean) => {
+    watching = on;
+    if (!on) { pending.clear(); clearTimeout(watchTimer); }
+    await vscode.commands.executeCommand('setContext', 'readableTests.watching', on);
+    render();
   };
 
   const runJobs = async (jobs: Job[]) => {
@@ -328,6 +359,8 @@ export function activate(context: vscode.ExtensionContext): void {
   cmd('readableTests.cancel', () => runner.cancel());
   cmd('readableTests.refresh', () => discover());
   cmd('readableTests.showOutput', () => output.show(true));
+  cmd('readableTests.watchOn', () => setWatching(true));
+  cmd('readableTests.watchOff', () => setWatching(false));
   cmd('readableTests.showFailedOnly', () => setFilter({ failedOnly: true }));
   cmd('readableTests.showAll', () => setFilter({ failedOnly: false }));
   cmd('readableTests.clearFilter', () => setFilter({ text: undefined }));

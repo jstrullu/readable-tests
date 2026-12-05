@@ -43,6 +43,7 @@ Test Explorer shows you *that* a test failed. Readable Tests shows you *why*, at
 - **.NET**: one build only when needed (skipped when nothing changed; `--no-restore` unless a project file changed; the reason for each build is logged), direct launch of Microsoft.Testing.Platform test apps, `launchSettings.json` environment variables applied.
 - **JavaScript**: local Vitest / Jest / Angular CLI launched with `node` (no shell), only the selected files and tests.
 - **Projects in parallel**, .NET and JavaScript alike.
+- **Watch mode** (eye button in the Tests view, off by default): saving a file reruns the affected test projects only — the JavaScript project containing the file, or the .NET test projects that are or reference the file's project (all of them for a file outside any project, such as `Directory.Build.props`). Saves are debounced (1 s), and a save during a run queues a single rerun.
 
 Each run logs its timing in the *Readable Tests* output (`⏱ build skipped (no changes) · tests 1.28 s — total 1.31 s`).
 
@@ -100,6 +101,7 @@ Filters: `--treenode-filter` (TUnit), `--filter-class` / `--filter-method` (xUni
 - **Yarn Plug'n'Play** (no `node_modules`) is not supported.
 - **TUnit, rerunning failures across several classes**: `--treenode-filter` accepts a single path, so classes and methods are combined — a few extra tests may run, never fewer.
 - **.NET build skipping** relies on VS Code's file watcher; front-end files (`.ts`, `.js`, `.html`, `.css`…) never trigger a .NET build. The first run of a session always builds.
+- **Watch mode** reacts to saves in VS Code only: changes made outside the editor (git checkout, another editor) do not trigger a run. It reruns whole projects, not only the tests related to the change.
 - Requires a **trusted workspace** (it runs your build and test tools).
 
 ## Privacy
