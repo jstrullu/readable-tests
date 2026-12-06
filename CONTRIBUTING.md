@@ -1,5 +1,7 @@
 # Contributing
 
+By taking part in this project you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ```bash
 npm install
 npm test          # unit tests (TRX/message parsing, diff, filters, detection, build tracker, translations)
