@@ -41,3 +41,16 @@ jobs:
         with:
           name: vsix
           path: readable-tests.vsix
+
+  # Trivy + Semgrep envoyés à DefectDojo (produit readable-tests), depuis un push sur main seulement.
+  # Non bloquant : l'action ne fait jamais échouer le build.
+  security-scan:
+    name: Analyse de sécurité
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jstrullu/cicd-templates/github-actions/actions/security-scan@v1.5.0
+        with:
+          dd-product: readable-tests
+          dd-url: ${{ secrets.DD_URL }}
+          dd-api-token: ${{ secrets.DD_API_TOKEN }}
