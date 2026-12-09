@@ -1,7 +1,7 @@
 # Readable Tests
 
 [![Marketplace](https://vsmarketplacebadges.dev/version/jstrullu.readable-tests.svg?label=Marketplace&color=blue)](https://marketplace.visualstudio.com/items?itemName=jstrullu.readable-tests)
-[![Marketplace Downloads](https://vsmarketplacebadges.dev/installs/jstrullu.readable-tests.svg?label=Marketplace%20Downloads)]
+![Marketplace Downloads](https://vsmarketplacebadges.dev/installs/jstrullu.readable-tests.svg?label=Marketplace%20Downloads)
 [![Open VSX](https://img.shields.io/open-vsx/v/jstrullu/readable-tests?label=Open%20VSX)](https://open-vsx.org/extension/jstrullu/readable-tests)
 ![Open VSX Downloads](https://img.shields.io/open-vsx/dt/jstrullu/readable-tests?label=Open%20VSX%20Downloads)
 [![CI](https://github.com/jstrullu/readable-tests/actions/workflows/ci.yml/badge.svg)](https://github.com/jstrullu/readable-tests/actions/workflows/ci.yml)
