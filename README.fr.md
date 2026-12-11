@@ -39,6 +39,7 @@ L'interface suit la langue de VS Code (anglais ou français).
 - **.NET** : un seul build, seulement si nécessaire (cause indiquée), lancement direct des applications de test MTP, variables de `launchSettings.json` appliquées.
 - **JavaScript** : Vitest / Jest / Angular CLI du projet lancés avec `node`, uniquement sur les fichiers et tests sélectionnés.
 - **Projets en parallèle**.
+- **Progression en direct** : les résultats JavaScript s'affichent fichier par fichier pendant l'exécution. Les projets de test .NET affichent un compteur en direct des tests réussis / en échec / ignorés (VSTest et Microsoft.Testing.Platform) ; les résultats complets arrivent à la fin du projet.
 - **Mode watch** (bouton œil de la vue Tests, désactivé par défaut) : enregistrer un fichier relance uniquement les projets de test concernés — le projet JavaScript qui contient le fichier, ou les projets de test .NET qui sont ou référencent le projet du fichier (tous pour un fichier hors projet, comme `Directory.Build.props`). Les enregistrements rapprochés sont regroupés (1 s) et un enregistrement pendant une exécution déclenche une seule relance à la fin.
 
 ## Prérequis

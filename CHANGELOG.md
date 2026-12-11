@@ -2,6 +2,12 @@
 
 All notable changes to this extension are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Live progress: JavaScript results (Vitest ≥ 3, Jest, Angular CLI) appear file by file during the run, instead of when the project finishes. .NET test projects show a live passed / failed / skipped count in the tree, read from the console output (VSTest: `console;verbosity=normal` logger, unless one is already set in `readableTests.extraArgs`; Microsoft.Testing.Platform: `--output detailed`, retried without it if the platform rejects the option). Full .NET results still come from the TRX at the end.
+
 ## [0.5.0] — 2026-12-06
 
 ### Added

@@ -46,11 +46,7 @@ export class ResultStore {
     // seuls les tests ciblés sont mis à jour.
     if (target.kind === 'js') { fresh = fresh.filter(r => inTarget(r, target)); }
     const seen = new Set<string>();
-    for (const r of fresh) {
-      const k = resultKey(r);
-      seen.add(k);
-      this.results.set(k, r.stdout && r.stdout.length > MAX_STDOUT ? { ...r, stdout: r.stdout.slice(0, MAX_STDOUT) + '\n' + t('… (truncated)') } : r);
-    }
+    for (const r of fresh) { seen.add(this.put(r)); }
     for (const [k, r] of this.results) {
       if (r.project === project && r.outcome === 'running' && !seen.has(k)) {
         // Cas d'une Theory dont les données ont changé : l'ancien cas n'existe plus.
@@ -58,6 +54,17 @@ export class ResultStore {
       }
     }
     this.clearPrevious(project);
+  }
+
+  /** Résultats reçus pendant l'exécution (JS, fichier par fichier) : aucun test n'est retiré. */
+  merge(project: string, target: RunTarget, fresh: TestResult[]): void {
+    for (const r of fresh) { if (r.project === project && (target.kind !== 'js' || inTarget(r, target))) { this.put(r); } }
+  }
+
+  private put(r: TestResult): string {
+    const k = resultKey(r);
+    this.results.set(k, r.stdout && r.stdout.length > MAX_STDOUT ? { ...r, stdout: r.stdout.slice(0, MAX_STDOUT) + '\n' + t('… (truncated)') } : r);
+    return k;
   }
 
   /** Annulation / erreur : on restaure l'état précédent des tests marqués "running". */

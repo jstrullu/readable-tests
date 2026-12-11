@@ -82,10 +82,11 @@ export class TestRunner {
   /** À appeler quand un .csproj / .props change : chemins de sortie potentiellement différents. */
   invalidateRunCommands(): void { this.runCommands.clear(); }
 
-  private exec(cmd: string, args: string[], cwd: string, opts: { quiet?: boolean; env?: Record<string, string>; capture?: boolean } = {}): Promise<{ code: number | null; stdout: string }> {
+  private exec(cmd: string, args: string[], cwd: string, opts: { quiet?: boolean; env?: Record<string, string>; capture?: boolean; onLine?: (line: string) => void } = {}): Promise<{ code: number | null; stdout: string }> {
     if (!opts.quiet) { this.log.appendLine(`\n▶ ${cmd} ${args.map(quoteForLog).join(' ')}`); }
     return new Promise(resolve => {
       let stdout = '';
+      let partial = '';
       let done = false;
       let drain: NodeJS.Timeout | undefined;
       const child = spawn(cmd, args, {
@@ -105,7 +106,16 @@ export class TestRunner {
       const abort = () => finish(null);
       this.procs.add(child);
       this.pending.add(abort);
-      child.stdout.on('data', d => { const s = d.toString(); if (opts.capture) { stdout += s; } if (!opts.quiet) { this.log.append(s); } });
+      child.stdout.on('data', d => {
+        const s = d.toString();
+        if (opts.capture) { stdout += s; }
+        if (!opts.quiet) { this.log.append(s); }
+        if (opts.onLine) {
+          const lines = (partial + s).split(/\r?\n/);
+          partial = lines.pop()!;
+          lines.forEach(opts.onLine);
+        }
+      });
       child.stderr.on('data', d => { if (!opts.quiet) { this.log.append(d.toString()); } });
       child.on('error', err => { this.log.appendLine(t('Error: {0}', err.message)); finish(null); });
       // 'close' attend la fermeture de stdout/stderr : un processus lancé par le test (serveur, conteneur…)
@@ -159,14 +169,16 @@ export class TestRunner {
   }
 
   /** MTP : lancement direct du binaire de test (pas de MSBuild). */
-  async runMtp(project: TestProject, cmd: RunCommand, filterArgs: string[], extraArgs: string[]): Promise<ProjectRunStatus> {
+  async runMtp(project: TestProject, cmd: RunCommand, filterArgs: string[], extraArgs: string[], onOutcome?: (o: LiveOutcome) => void): Promise<ProjectRunStatus> {
     if (!fs.existsSync(cmd.targetPath)) {
       return { ok: false, error: t('Test binary not found ({0}). Build first or set readableTests.build to "auto".', cmd.targetPath) };
     }
     const dir = this.newResultsDir(project);
-    const args = [...cmd.args, '--results-directory', dir, '--report-trx', '--report-trx-filename', 'results.trx',
-      '--no-progress', '--no-ansi', ...filterArgs, ...extraArgs];
-    const res = await this.exec(cmd.command, args, cmd.cwd, { env: cmd.env });
+    const run = (output: string[]) => this.exec(cmd.command, [...cmd.args, '--results-directory', dir, '--report-trx', '--report-trx-filename', 'results.trx',
+      '--no-progress', '--no-ansi', ...output, ...filterArgs, ...extraArgs], cmd.cwd, { env: cmd.env, onLine: liveLine(onOutcome) });
+    // --output detailed : une ligne par test (compteur en direct). Option rejetée (code 5, ancienne plateforme) : sans.
+    let res = await run(['--output', 'detailed']);
+    if (res.code === 5 && !this.cancelled) { res = await run([]); }
     return this.collect(project, dir, res.code, mtpExit, 8);
   }
 
@@ -188,11 +200,13 @@ export class TestRunner {
   }
 
   /** VSTest : `dotnet test --no-build` (le build a été fait en amont). */
-  async runVstest(project: TestProject, o: { dotnetPath: string; configuration: string; framework?: string; filterArgs: string[]; extraArgs: string[] }): Promise<ProjectRunStatus> {
+  async runVstest(project: TestProject, o: { dotnetPath: string; configuration: string; framework?: string; filterArgs: string[]; extraArgs: string[] }, onOutcome?: (o: LiveOutcome) => void): Promise<ProjectRunStatus> {
     const dir = this.newResultsDir(project);
+    // Logger console "normal" : une ligne par test (compteur en direct), sauf si l'utilisateur configure déjà le sien.
+    const consoleLogger = o.extraArgs.some(a => /^console\b/i.test(a)) ? [] : ['--logger', 'console;verbosity=normal'];
     const args = ['test', project.path, '--no-build', '--nologo', '-c', o.configuration, ...(o.framework ? ['-f', o.framework] : []),
-      '--logger', 'trx', '--results-directory', dir, ...o.filterArgs, ...o.extraArgs];
-    const res = await this.exec(o.dotnetPath, args, path.dirname(project.path));
+      '--logger', 'trx', ...consoleLogger, '--results-directory', dir, ...o.filterArgs, ...o.extraArgs];
+    const res = await this.exec(o.dotnetPath, args, path.dirname(project.path), { onLine: liveLine(onOutcome) });
     return this.collect(project, dir, res.code);
   }
 
@@ -204,15 +218,16 @@ export class TestRunner {
    * @param o.exclude globs de fichiers de test à ne jamais lancer (relatifs à la racine du projet),
    *   ajoutés aux exclusions propres au projet
    */
-  async runNode(project: TestProject, target: RunTarget, o: { nodePath: string; reportersDir: string; extraArgs: string[]; exclude: string[] }): Promise<ProjectRunStatus> {
+  async runNode(project: TestProject, target: RunTarget, o: { nodePath: string; reportersDir: string; extraArgs: string[]; exclude: string[] }, onResults?: (results: TestResult[]) => void): Promise<ProjectRunStatus> {
     const root = project.root!;
     const dir = this.newResultsDir(project);
     const output = path.join(dir, 'results.json');
+    const progress = path.join(dir, 'progress.ndjson');
     const sel = jsSelection(target, root, project);
 
     let script: { script: string; version: string } | undefined;
     let args: string[];
-    const env: Record<string, string> = { READABLE_TESTS_OUTPUT: output, NO_COLOR: '1', FORCE_COLOR: '0', NG_CLI_ANALYTICS: 'false' };
+    const env: Record<string, string> = { READABLE_TESTS_OUTPUT: output, READABLE_TESTS_PROGRESS: progress, NO_COLOR: '1', FORCE_COLOR: '0', NG_CLI_ANALYTICS: 'false' };
     if (project.runner === 'jest') {
       script = resolveBin(root, 'jest', 'jest');
       // --filter (module) plutôt que --testPathIgnorePatterns, qui remplacerait celui de la configuration.
@@ -240,7 +255,18 @@ export class TestRunner {
       return { ok: false, error: t('{0} is not installed in {1}: run npm install.', pkg, root) };
     }
 
+    // Le reporter ajoute une ligne JSON par fichier terminé : lue pendant l'exécution.
+    let read = 0;
+    const poll = () => {
+      if (!onResults) { return; }
+      const lines = readNewLines(progress, read);
+      read += lines.length;
+      const results = lines.flatMap(l => { try { return convertReport({ runner: '', unhandledErrors: [], ...JSON.parse(l) }, project.path, root); } catch { return []; } });
+      if (results.length) { onResults(results); }
+    };
+    const timer = setInterval(poll, 500);
     const res = await this.exec(o.nodePath, [script.script, ...args], root, { env });
+    clearInterval(timer);
     try {
       if (this.cancelled) { return { ok: false, error: t('Run cancelled.') }; }
       if (res.code === null) { return { ok: false, error: t('Cannot start "{0}".', o.nodePath) }; }
@@ -332,6 +358,29 @@ export function splitArgs(s: string): string[] {
   }
   if (has || cur) { out.push(cur); }
   return out;
+}
+
+export type LiveOutcome = 'passed' | 'failed' | 'skipped';
+
+/**
+ * Résultat d'un test dans la sortie console, pour le compteur en direct :
+ * VSTest (logger console "normal") `  Passed Ns.Class.Method [5 ms]`, MTP (--output detailed) `passed Method (5ms)`.
+ */
+export function liveOutcome(line: string): LiveOutcome | undefined {
+  const m = /^(?: {2}(Passed|Failed|Skipped)|(passed|failed|skipped)) \S/.exec(line);
+  return m ? (m[1] ?? m[2]).toLowerCase() as LiveOutcome : undefined;
+}
+
+function liveLine(onOutcome?: (o: LiveOutcome) => void): ((line: string) => void) | undefined {
+  return onOutcome && (line => { const o = liveOutcome(line); if (o) { onOutcome(o); } });
+}
+
+/** Lignes complètes (terminées par \n) d'un fichier, à partir de la n-ième. */
+export function readNewLines(file: string, from: number): string[] {
+  let text: string;
+  // shortcut: relit tout le fichier à chaque passage ; lire depuis un offset si de très gros projets JS le rendent lent.
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return []; }
+  return text.split('\n').slice(0, -1).slice(from);
 }
 
 function findTrx(dir: string): string[] {

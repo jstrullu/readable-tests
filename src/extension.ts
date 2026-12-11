@@ -7,7 +7,7 @@ import { InlineErrors } from './decorations';
 import { DetailsView } from './details';
 import { filterArgs, formatDuration, fullyQualifiedName, jsFullName, projectName, resultKey, RunTarget, summarize, TestResult, TreeNode } from './model';
 import { inspectProject, isNodeRunner, Runner, TestProject, watchTargets } from './projects';
-import { TestRunner } from './runner';
+import { LiveOutcome, TestRunner } from './runner';
 import { inspectNodeFolder, nodeRunnerBin } from './nodeProjects';
 import { clearSourceCache, goToJsTest, goToTest, openLocation, readSnippet, resolveSource } from './source';
 import { ResultStore } from './store';
@@ -93,6 +93,10 @@ export function activate(context: vscode.ExtensionContext): void {
     status.backgroundColor = s.failed > 0 ? new vscode.ThemeColor('statusBarItem.errorBackground') : undefined;
     status.show();
   };
+
+  // Mises à jour en direct (compteur .NET) : au plus un rendu toutes les 300 ms.
+  let renderTimer: NodeJS.Timeout | undefined;
+  const renderSoon = () => { renderTimer ??= setTimeout(() => { renderTimer = undefined; render(); }, 300); };
 
   const persist = () => context.workspaceState.update(STATE_KEY, store.all().filter(r => r.outcome !== 'running'));
 
@@ -254,6 +258,9 @@ export function activate(context: vscode.ExtensionContext): void {
           let fArgs = filterArgs(project.runner, project.framework, target);
           if (fArgs.join(' ').length > MAX_FILTER_LENGTH || JSON.stringify(target).length > MAX_FILTER_LENGTH) { target = { kind: 'all' }; fArgs = []; }
 
+          const live = { passed: 0, failed: 0, skipped: 0 };
+          tree.liveCounts.set(job.project, live);
+          const onOutcome = (o: LiveOutcome) => { live[o]++; renderSoon(); };
           let res;
           try {
             res = isNodeRunner(project.runner)
@@ -262,18 +269,19 @@ export function activate(context: vscode.ExtensionContext): void {
                 reportersDir: context.asAbsolutePath('reporters'),
                 extraArgs: cfg.get<string[]>(`${project.runner}.extraArgs`, []),
                 exclude: cfg.get<string[]>('js.exclude', []),
-              })
+              }, rs => { store.merge(job.project, target, rs); render(); })
               : project.runner === 'mtp'
-              ? await runner.runMtp(project, await runner.resolveRunCommand(project, { dotnetPath, configuration, framework: tfmOf(project) }), fArgs, cfg.get<string[]>('mtp.extraArgs', []))
+              ? await runner.runMtp(project, await runner.resolveRunCommand(project, { dotnetPath, configuration, framework: tfmOf(project) }), fArgs, cfg.get<string[]>('mtp.extraArgs', []), onOutcome)
               : project.runner === 'xunit3'
               ? await runner.runXunit(project, await runner.resolveRunCommand(project, { dotnetPath, configuration, framework: tfmOf(project) }), fArgs, cfg.get<string[]>('xunit3.extraArgs', []))
-              : await runner.runVstest(project, { dotnetPath, configuration, framework: tfmOf(project), filterArgs: fArgs, extraArgs: cfg.get<string[]>('extraArgs', []) });
+              : await runner.runVstest(project, { dotnetPath, configuration, framework: tfmOf(project), filterArgs: fArgs, extraArgs: cfg.get<string[]>('extraArgs', []) }, onOutcome);
           } catch (e) {
             fail(job, (e as Error).message);
             render();
             return;
           }
           tree.runningProjects.delete(job.project);
+          tree.liveCounts.delete(job.project);
           if (res.ok) {
             store.apply(job.project, target, res.results);
             if (res.warning) { warnings.push(`${projectName(job.project)} : ${res.warning}`); }
@@ -286,6 +294,7 @@ export function activate(context: vscode.ExtensionContext): void {
       });
     } finally {
       tree.runningProjects.clear();
+      tree.liveCounts.clear();
       await vscode.commands.executeCommand('setContext', 'readableTests.running', false);
       lastTiming = `${timing.join(' · ')} — ${t('total {0}', formatDuration(Date.now() - t0))}`;
       output.appendLine(`\n⏱ ${lastTiming}`);

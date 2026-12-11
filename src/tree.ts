@@ -21,6 +21,8 @@ export class TestTreeProvider implements vscode.TreeDataProvider<TreeNode> {
 
   filter: FilterOptions = { failedOnly: false };
   runningProjects = new Set<string>();
+  /** .NET : tests terminés pendant l'exécution, lus dans la sortie console. */
+  liveCounts = new Map<string, { passed: number; failed: number; skipped: number }>();
 
   constructor(private projects: () => string[], private results: () => TestResult[], private projectInfo: (p: string) => string | undefined = () => undefined, private projectLabel?: (p: string) => string) {}
 
@@ -58,6 +60,8 @@ export class TestTreeProvider implements vscode.TreeDataProvider<TreeNode> {
     const parts: string[] = [];
     if (n.description) { parts.push(n.description); }
     if (n.kind === 'project') { const info = this.projectInfo(n.project); if (info) { parts.push(info); } }
+    const live = outcome === 'running' && n.kind === 'project' ? this.liveCounts.get(n.project) : undefined;
+    if (live && live.passed + live.failed + live.skipped > 0) { parts.push(`✓ ${live.passed}  ✗ ${live.failed}${live.skipped ? `  ⊘ ${live.skipped}` : ''}`); }
     if (n.result?.outcome === 'failed' && n.result.message) { parts.push(summarizeResult(n.result)); }
     if (n.durationMs > 0 && outcome !== 'running') { parts.push(formatDuration(n.durationMs)); }
     if (n.kind === 'project' && n.children.length === 0 && outcome !== 'running') { parts.push(t('not run')); }

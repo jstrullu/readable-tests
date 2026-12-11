@@ -44,6 +44,7 @@ Test Explorer shows you *that* a test failed. Readable Tests shows you *why*, at
 - **.NET**: one build only when needed (skipped when nothing changed; `--no-restore` unless a project file changed; the reason for each build is logged), direct launch of Microsoft.Testing.Platform test apps, `launchSettings.json` environment variables applied.
 - **JavaScript**: local Vitest / Jest / Angular CLI launched with `node` (no shell), only the selected files and tests.
 - **Projects in parallel**, .NET and JavaScript alike.
+- **Live progress**: JavaScript results appear file by file while the run goes on. .NET test projects show a live count of passed / failed / skipped tests (VSTest and Microsoft.Testing.Platform); the full results arrive when the project finishes.
 - **Watch mode** (eye button in the Tests view, off by default): saving a file reruns the affected test projects only — the JavaScript project containing the file, or the .NET test projects that are or reference the file's project (all of them for a file outside any project, such as `Directory.Build.props`). Saves are debounced (1 s), and a save during a run queues a single rerun.
 
 Each run logs its timing in the *Readable Tests* output (`⏱ build skipped (no changes) · tests 1.28 s — total 1.31 s`).
@@ -94,6 +95,7 @@ Filters: `--treenode-filter` (TUnit), `--filter-class` / `--filter-method` (xUni
 
 ## Known limitations
 
+- **Live progress**: Vitest ≤ 2 shows results only at the end. xUnit v3 with its native command line (`xunit3` runner) has no live count. Jest running files in parallel can finish them all at once, so results then arrive together.
 - **No discovery before the first run**: tests appear once their project has run.
 - **No debugging** of tests (use C# Dev Kit or the Vitest / Jest extensions for that).
 - **Angular**: only the `@angular/build:unit-test` builder (Vitest, the default for new projects). Karma is not supported. `ng test` compiles the project on every run (a few seconds).
