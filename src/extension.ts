@@ -7,7 +7,7 @@ import { InlineErrors } from './decorations';
 import { DetailsView } from './details';
 import { filterArgs, formatDuration, fullyQualifiedName, jsFullName, projectName, resultKey, RunTarget, summarize, TestResult, TreeNode } from './model';
 import { inspectProject, isNodeRunner, Runner, TestProject, watchTargets } from './projects';
-import { LiveOutcome, TestRunner } from './runner';
+import { DebugRequest, LiveOutcome, TestRunner } from './runner';
 import { inspectNodeFolder, nodeRunnerBin } from './nodeProjects';
 import { clearSourceCache, goToJsTest, goToTest, openLocation, readSnippet, resolveSource } from './source';
 import { ResultStore } from './store';
@@ -155,10 +155,41 @@ export function activate(context: vscode.ExtensionContext): void {
 
   interface Job { project: string; target: RunTarget }
 
-  const run = async (jobs: Job[]) => {
+  /** Sessions de débogage lancées par l'extension (arrêtées par « Arrêter »). */
+  const debugSessions = new Set<vscode.DebugSession>();
+
+  /** Lance ou attache le débogueur ; se termine à la fin de la session. */
+  const startDebug = async (req: DebugRequest): Promise<void> => {
+    const dotnet = req.kind === 'attach' || req.type === 'coreclr';
+    if (dotnet && !vscode.extensions.getExtension('ms-dotnettools.csharp')) {
+      throw new Error(t('Debugging .NET tests requires the C# extension (ms-dotnettools.csharp).'));
+    }
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const name = t('Debug tests');
+    const config: vscode.DebugConfiguration = req.kind === 'attach'
+      ? { type: 'coreclr', request: 'attach', name, processId: req.processId }
+      : req.type === 'node'
+        ? { type: 'node', request: 'launch', name, runtimeExecutable: req.command, program: req.args[0], args: req.args.slice(1), cwd: req.cwd, env: req.env, autoAttachChildProcesses: true, skipFiles: ['<node_internals>/**'], console: 'internalConsole' }
+        : { type: 'coreclr', request: 'launch', name, program: req.command, args: req.args, cwd: req.cwd, env: req.env, console: 'internalConsole' };
+    config.readableTestsId = id;
+    // Session principale seulement : les sessions enfants (processus de test Vitest/Jest) se terminent avant.
+    const mine = (session: vscode.DebugSession) => session.configuration.readableTestsId === id && !session.parentSession;
+    const subs: vscode.Disposable[] = [];
+    const ended = new Promise<void>(resolve => {
+      subs.push(vscode.debug.onDidStartDebugSession(session => { if (mine(session)) { debugSessions.add(session); } }));
+      subs.push(vscode.debug.onDidTerminateDebugSession(session => { if (mine(session)) { debugSessions.delete(session); resolve(); } }));
+    });
+    try {
+      if (!await vscode.debug.startDebugging(vscode.workspace.workspaceFolders?.[0], config)) { throw new Error(t('Cannot start the debugger.')); }
+      await ended;
+    } finally { subs.forEach(d => d.dispose()); }
+  };
+
+  const run = async (jobs: Job[], debug = false) => {
     if (busy) { void vscode.window.showWarningMessage(t('A run is already in progress.')); return; }
     busy = true;
-    try { await runJobs(jobs); } finally { busy = false; }
+    runner.debug = debug ? startDebug : undefined;
+    try { await runJobs(jobs); } finally { busy = false; runner.debug = undefined; }
     // Enregistrement pendant l'exécution : une seule relance, avec le code le plus récent.
     if (watching && pending.size) { watchRun(); }
   };
@@ -365,7 +396,8 @@ export function activate(context: vscode.ExtensionContext): void {
   });
   cmd('readableTests.runNode', (node: TreeNode) => run(jobsFor(node)));
   cmd('readableTests.goToSource', (node: TreeNode) => navigate(node.className!, node.methodName, node.result ?? leaves(node)[0], node.kind === 'class'));
-  cmd('readableTests.cancel', () => runner.cancel());
+  cmd('readableTests.cancel', () => { runner.cancel(); debugSessions.forEach(s => void vscode.debug.stopDebugging(s)); });
+  cmd('readableTests.debugNode', (node: TreeNode) => run(jobsFor(node), true));
   cmd('readableTests.refresh', () => discover());
   cmd('readableTests.showOutput', () => output.show(true));
   cmd('readableTests.watchOn', () => setWatching(true));

@@ -55,6 +55,8 @@ export class TestRunner {
   private readonly pending = new Set<() => void>();
   private cancelled = false;
   private readonly runCommands = new Map<string, RunCommand>();
+  /** Défini pendant une exécution en mode debug : lance (ou attache) le débogueur de VS Code. */
+  debug?: (req: DebugRequest) => Promise<void>;
 
   constructor(private readonly log: Log, private readonly resultsRoot: string) {}
 
@@ -82,8 +84,13 @@ export class TestRunner {
   /** À appeler quand un .csproj / .props change : chemins de sortie potentiellement différents. */
   invalidateRunCommands(): void { this.runCommands.clear(); }
 
-  private exec(cmd: string, args: string[], cwd: string, opts: { quiet?: boolean; env?: Record<string, string>; capture?: boolean; onLine?: (line: string) => void } = {}): Promise<{ code: number | null; stdout: string }> {
+  private exec(cmd: string, args: string[], cwd: string, opts: { quiet?: boolean; env?: Record<string, string>; capture?: boolean; onLine?: (line: string) => void; debugType?: 'node' | 'coreclr' } = {}): Promise<{ code: number | null; stdout: string }> {
     if (!opts.quiet) { this.log.appendLine(`\n▶ ${cmd} ${args.map(quoteForLog).join(' ')}`); }
+    if (opts.debugType && this.debug) {
+      // Lancé par le débogueur : pas de code de sortie, les résultats sont lus dans le fichier produit.
+      return this.debug({ kind: 'launch', type: opts.debugType, command: cmd, args, cwd, env: { ...ENV, ...opts.env } })
+        .then(() => ({ code: this.cancelled ? null : 0, stdout: '' }), err => { this.log.appendLine(t('Error: {0}', (err as Error).message)); return { code: null, stdout: '' }; });
+    }
     return new Promise(resolve => {
       let stdout = '';
       let partial = '';
@@ -175,7 +182,7 @@ export class TestRunner {
     }
     const dir = this.newResultsDir(project);
     const run = (output: string[]) => this.exec(cmd.command, [...cmd.args, '--results-directory', dir, '--report-trx', '--report-trx-filename', 'results.trx',
-      '--no-progress', '--no-ansi', ...output, ...filterArgs, ...extraArgs], cmd.cwd, { env: cmd.env, onLine: liveLine(onOutcome) });
+      '--no-progress', '--no-ansi', ...output, ...filterArgs, ...extraArgs], cmd.cwd, { env: cmd.env, onLine: liveLine(onOutcome), debugType: 'coreclr' });
     // --output detailed : une ligne par test (compteur en direct). Option rejetée (code 5, ancienne plateforme) : sans.
     let res = await run(['--output', 'detailed']);
     if (res.code === 5 && !this.cancelled) { res = await run([]); }
@@ -193,7 +200,7 @@ export class TestRunner {
     const dir = this.newResultsDir(project);
     const run = (trxSwitch: string) => this.exec(cmd.command,
       [...cmd.args, '-noLogo', '-noColor', trxSwitch, path.join(dir, 'results.trx'), ...filterArgs, ...extraArgs],
-      cmd.cwd, { env: cmd.env, capture: true });
+      cmd.cwd, { env: cmd.env, capture: true, debugType: 'coreclr' });
     let res = await run('-result-trx');
     if (res.code === 3 && /unknown option: -result-trx/i.test(res.stdout)) { res = await run('-trx'); }
     return this.collect(project, dir, res.code, xunitExit);
@@ -206,7 +213,15 @@ export class TestRunner {
     const consoleLogger = o.extraArgs.some(a => /^console\b/i.test(a)) ? [] : ['--logger', 'console;verbosity=normal'];
     const args = ['test', project.path, '--no-build', '--nologo', '-c', o.configuration, ...(o.framework ? ['-f', o.framework] : []),
       '--logger', 'trx', ...consoleLogger, '--results-directory', dir, ...o.filterArgs, ...o.extraArgs];
-    const res = await this.exec(o.dotnetPath, args, path.dirname(project.path), { onLine: liveLine(onOutcome) });
+    // Debug : testhost attend un débogueur et affiche « Process Id: 1234, Name: dotnet » ; on s'y attache.
+    const live = liveLine(onOutcome);
+    const debug = this.debug;
+    const onLine = !debug ? live : (line: string) => {
+      live?.(line);
+      const pid = /^Process Id: (\d+)/.exec(line)?.[1];
+      if (pid) { debug({ kind: 'attach', processId: Number(pid) }).catch(err => { this.log.appendLine(t('Error: {0}', (err as Error).message)); this.cancel(); }); }
+    };
+    const res = await this.exec(o.dotnetPath, args, path.dirname(project.path), { onLine, env: debug ? { VSTEST_HOST_DEBUG: '1' } : undefined });
     return this.collect(project, dir, res.code);
   }
 
@@ -234,7 +249,7 @@ export class TestRunner {
       const filter = o.exclude.length ? [`--filter=${path.join(o.reportersDir, 'jest-filter.cjs')}`] : [];
       env.READABLE_TESTS_EXCLUDE = JSON.stringify(o.exclude.map(globToRegExpSource));
       env.READABLE_TESTS_JEST_MAJOR = String(script ? majorVersion(script.version) : 30);
-      args = ['--ci', '--testLocationInResults', '--passWithNoTests', '--reporters=default', `--reporters=${path.join(o.reportersDir, 'jest.cjs')}`, ...filter,
+      args = ['--ci', '--testLocationInResults', ...(this.debug ? ['--runInBand'] : []), '--passWithNoTests', '--reporters=default', `--reporters=${path.join(o.reportersDir, 'jest.cjs')}`, ...filter,
         ...(sel.pattern ? ['-t', sel.pattern] : []), ...o.extraArgs, ...(sel.files.length ? ['--runTestsByPath', ...sel.files] : [])];
     } else if (project.runner === 'angular') {
       script = resolveBin(root, '@angular/cli', 'ng');
@@ -265,7 +280,7 @@ export class TestRunner {
       if (results.length) { onResults(results); }
     };
     const timer = setInterval(poll, 500);
-    const res = await this.exec(o.nodePath, [script.script, ...args], root, { env });
+    const res = await this.exec(o.nodePath, [script.script, ...args], root, { env, debugType: 'node' });
     clearInterval(timer);
     try {
       if (this.cancelled) { return { ok: false, error: t('Run cancelled.') }; }
@@ -359,6 +374,10 @@ export function splitArgs(s: string): string[] {
   if (has || cur) { out.push(cur); }
   return out;
 }
+
+export type DebugRequest =
+  | { kind: 'launch'; type: 'node' | 'coreclr'; command: string; args: string[]; cwd: string; env: Record<string, string> }
+  | { kind: 'attach'; processId: number };
 
 export type LiveOutcome = 'passed' | 'failed' | 'skipped';
 

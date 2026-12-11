@@ -14,6 +14,7 @@
   "command.showFailedOnly": "Afficher uniquement les échecs",
   "command.showAll": "Afficher tous les tests",
   "command.runNode": "Lancer",
+  "command.debugNode": "Déboguer",
   "command.goToSource": "Aller au code",
   "command.showOutput": "Afficher la sortie dotnet",
   "config.title": "Readable Tests",

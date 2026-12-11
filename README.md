@@ -35,6 +35,7 @@ Test Explorer shows you *that* a test failed. Readable Tests shows you *why*, at
 - .NET: **Project › Class › Method › Case**. JavaScript: **Project › describe (file) › test**.
 - Status, **real elapsed time** (parallel-aware: not the sum of test durations), one-line failure summary on failed tests.
 - Run everything, a project, a class / `describe`, a single test, or **only the failures**. Filter by name, or show failures only.
+- **Debug** a test, a class / `describe` or a project with the debug button: breakpoints work, and the results land in the tree when the session ends. JavaScript uses VS Code's Node debugger. .NET needs the [C# extension](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.csharp): Microsoft.Testing.Platform and xUnit v3 test apps are launched under the debugger, VSTest test hosts are attached to.
 - Run summary: counts, failures with their one-line reason, the 5 slowest tests.
 
 ![Run summary](images/details-summary.png)
@@ -97,7 +98,7 @@ Filters: `--treenode-filter` (TUnit), `--filter-class` / `--filter-method` (xUni
 
 - **Live progress**: Vitest ≤ 2 shows results only at the end. xUnit v3 with its native command line (`xunit3` runner) has no live count. Jest running files in parallel can finish them all at once, so results then arrive together.
 - **No discovery before the first run**: tests appear once their project has run.
-- **No debugging** of tests (use C# Dev Kit or the Vitest / Jest extensions for that).
+- **Debugging .NET tests** requires the C# extension (its debugger only runs in Microsoft builds of VS Code, not in VSCodium). Jest runs in band (`--runInBand`) while debugging.
 - **Angular**: only the `@angular/build:unit-test` builder (Vitest, the default for new projects). Karma is not supported. `ng test` compiles the project on every run (a few seconds).
 - **Jest**: console output is not attached to individual tests (Jest reports it per file).
 - **Vitest < 4**: no test location for passing tests — "Go to code" searches the test title in the file.

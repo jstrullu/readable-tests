@@ -6,6 +6,7 @@ All notable changes to this extension are documented here. Format: [Keep a Chang
 
 ### Added
 
+- Debug tests: a debug button on tests, classes / `describe` blocks and projects runs them under the VS Code debugger, then shows the results in the tree. JavaScript (Vitest, Jest, Angular CLI) uses the built-in Node debugger, with child processes attached (Jest runs in band). .NET uses the C# extension (`coreclr`): Microsoft.Testing.Platform and native xUnit v3 test apps are launched under the debugger; VSTest runs with `VSTEST_HOST_DEBUG=1` and the debugger attaches to the test host. Stop ends the debug session.
 - Live progress: JavaScript results (Vitest ≥ 3, Jest, Angular CLI) appear file by file during the run, instead of when the project finishes. .NET test projects show a live passed / failed / skipped count in the tree, read from the console output (VSTest: `console;verbosity=normal` logger, unless one is already set in `readableTests.extraArgs`; Microsoft.Testing.Platform: `--output detailed`, retried without it if the platform rejects the option). Full .NET results still come from the TRX at the end.
 
 ## [0.5.0] — 2026-12-06

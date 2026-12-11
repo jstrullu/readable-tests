@@ -93,5 +93,8 @@
   "{0} line(s)": "{0} ligne(s)",
   "{0}: skipped, dependencies are not installed (run npm install in {1}).": "{0} : ignoré, dépendances non installées (lancez npm install dans {1}).",
   "… (truncated)": "… (tronqué)",
-  "… and {0} more": "… et {0} autre(s)"
+  "… and {0} more": "… et {0} autre(s)",
+  "Debugging .NET tests requires the C# extension (ms-dotnettools.csharp).": "Le débogage des tests .NET nécessite l’extension C# (ms-dotnettools.csharp).",
+  "Debug tests": "Déboguer les tests",
+  "Cannot start the debugger.": "Impossible de lancer le débogueur."
 }

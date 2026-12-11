@@ -14,6 +14,7 @@
   "command.showFailedOnly": "Show Failures Only",
   "command.showAll": "Show All Tests",
   "command.runNode": "Run",
+  "command.debugNode": "Debug",
   "command.goToSource": "Go to Code",
   "command.showOutput": "Show dotnet Output",
   "config.title": "Readable Tests",
