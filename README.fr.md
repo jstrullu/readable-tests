@@ -33,6 +33,7 @@ L'interface suit la langue de VS Code (anglais ou français).
 - .NET : **Projet › Classe › Méthode › Cas**. JavaScript : **Projet › describe (fichier) › test**.
 - Statut, **temps réellement écoulé** (tient compte du parallélisme), résumé d'une ligne sur les tests en échec.
 - Lancer tout, un projet, une classe / un `describe`, un test, ou **seulement les échecs**.
+- **Déboguer** un test, une classe / un `describe` ou un projet avec le bouton de débogage : points d'arrêt actifs, résultats dans l'arbre à la fin de la session. JavaScript : débogueur Node de VS Code. .NET : [extension C#](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.csharp) requise (applications MTP et xUnit v3 lancées sous le débogueur, testhost VSTest attaché).
 
 ### Une exécution rapide
 
@@ -51,7 +52,7 @@ L'interface suit la langue de VS Code (anglais ou français).
 
 Voir le [README anglais](README.md#settings) : mêmes paramètres, descriptions traduites dans VS Code.
 
-Principales limites : pas de découverte avant la première exécution, pas de débogage, Angular uniquement avec le builder `@angular/build:unit-test` (Vitest, pas Karma), Yarn PnP non pris en charge, mode watch déclenché uniquement par les enregistrements dans VS Code, workspace approuvé requis.
+Principales limites : pas de découverte avant la première exécution, débogage .NET avec l'extension C# uniquement, Angular uniquement avec le builder `@angular/build:unit-test` (Vitest, pas Karma), Yarn PnP non pris en charge, mode watch déclenché uniquement par les enregistrements dans VS Code, workspace approuvé requis.
 
 ## Confidentialité
 

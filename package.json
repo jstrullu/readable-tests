@@ -156,6 +156,12 @@
         "category": "%command.category%"
       },
       {
+        "command": "readableTests.debugNode",
+        "title": "%command.debugNode%",
+        "icon": "$(debug-alt-small)",
+        "category": "%command.category%"
+      },
+      {
         "command": "readableTests.goToSource",
         "title": "%command.goToSource%",
         "icon": "$(go-to-file)",
@@ -233,9 +239,14 @@
           "group": "inline@1"
         },
         {
+          "command": "readableTests.debugNode",
+          "when": "view == readableTests.tree && !readableTests.running",
+          "group": "inline@2"
+        },
+        {
           "command": "readableTests.goToSource",
           "when": "view == readableTests.tree && viewItem =~ /^(test|case|class)$/",
-          "group": "inline@2"
+          "group": "inline@3"
         }
       ],
       "commandPalette": [
@@ -250,6 +261,10 @@
         {
           "command": "readableTests.watchOff",
           "when": "readableTests.watching"
+        },
+        {
+          "command": "readableTests.debugNode",
+          "when": "false"
         },
         {
           "command": "readableTests.goToSource",
