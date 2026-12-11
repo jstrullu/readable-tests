@@ -2,7 +2,9 @@
 
 All notable changes to this extension are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.0.0] — 2026-12-11
+
+First stable release: the extension is no longer marked as preview on the Marketplace.
 
 ### Added
 
