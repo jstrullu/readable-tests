@@ -2,7 +2,7 @@
   "name": "readable-tests",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "0.5.0",
+  "version": "1.0.0",
   "publisher": "jstrullu",
   "author": {
     "name": "Julien Strullu"
