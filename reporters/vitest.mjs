@@ -1,7 +1,7 @@
 // Readable Tests — reporter Vitest (Vitest 1 à 5, y compris via `ng test`).
 // Écrit un JSON normalisé dans le fichier désigné par READABLE_TESTS_OUTPUT.
 // API récente (Vitest ≥ 3) : onTestRunEnd(testModules). Ancienne (Vitest ≤ 2) : onFinished(files).
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 
 function serializeError(e, depth = 0) {
   if (!e || typeof e !== 'object') { return { message: String(e) }; }
@@ -34,27 +34,39 @@ export default class ReadableTestsReporter {
   onTestRunEnd(testModules, unhandledErrors) {
     const tests = [];
     const moduleErrors = [];
-    for (const m of testModules ?? []) {
-      const file = m.moduleId;
-      const errs = typeof m.errors === 'function' ? m.errors() : [];
-      if (errs && errs.length) { moduleErrors.push({ file, errors: errs.map(e => serializeError(e)) }); }
-      for (const t of m.children.allTests()) {
-        const suite = [];
-        for (let p = t.parent; p && p.type === 'suite'; p = p.parent) { suite.unshift(p.name); }
-        const r = t.result();
-        const d = typeof t.diagnostic === 'function' ? t.diagnostic() : undefined;
-        tests.push({
-          file, suite, name: t.name,
-          state: STATE[r?.state] ?? 'skipped',
-          duration: d?.duration ?? 0,
-          startTime: d?.startTime,
-          line: t.location?.line,
-          errors: (r?.errors ?? []).map(e => serializeError(e)),
-          stdout: this.logs.get(t.id),
-        });
-      }
-    }
+    for (const m of testModules ?? []) { this.collectModule(m, tests, moduleErrors); }
     this.write(tests, moduleErrors, unhandledErrors);
+  }
+
+  // Résultats en direct : une ligne JSON par fichier terminé (Vitest ≥ 3 ; Vitest ≤ 2 : à la fin seulement).
+  onTestModuleEnd(m) {
+    const out = process.env.READABLE_TESTS_PROGRESS;
+    if (!out) { return; }
+    const tests = [];
+    const moduleErrors = [];
+    this.collectModule(m, tests, moduleErrors);
+    try { appendFileSync(out, JSON.stringify({ tests, moduleErrors }) + '\n'); } catch { /* affichage en direct seulement */ }
+  }
+
+  collectModule(m, tests, moduleErrors) {
+    const file = m.moduleId;
+    const errs = typeof m.errors === 'function' ? m.errors() : [];
+    if (errs && errs.length) { moduleErrors.push({ file, errors: errs.map(e => serializeError(e)) }); }
+    for (const t of m.children.allTests()) {
+      const suite = [];
+      for (let p = t.parent; p && p.type === 'suite'; p = p.parent) { suite.unshift(p.name); }
+      const r = t.result();
+      const d = typeof t.diagnostic === 'function' ? t.diagnostic() : undefined;
+      tests.push({
+        file, suite, name: t.name,
+        state: STATE[r?.state] ?? 'skipped',
+        duration: d?.duration ?? 0,
+        startTime: d?.startTime,
+        line: t.location?.line,
+        errors: (r?.errors ?? []).map(e => serializeError(e)),
+        stdout: this.logs.get(t.id),
+      });
+    }
   }
 
   // ----- Vitest ≤ 2 -----

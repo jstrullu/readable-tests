@@ -40,6 +40,16 @@ class ReadableTestsReporter {
   }
 
   onTestResult(_test, result) {
+    const start = { tests: this.tests.length, moduleErrors: this.moduleErrors.length };
+    this.collect(result);
+    // Résultats en direct : une ligne JSON par fichier terminé.
+    const out = process.env.READABLE_TESTS_PROGRESS;
+    if (!out) { return; }
+    const line = { tests: this.tests.slice(start.tests), moduleErrors: this.moduleErrors.slice(start.moduleErrors) };
+    try { fs.appendFileSync(out, JSON.stringify(line) + '\n'); } catch { /* affichage en direct seulement */ }
+  }
+
+  collect(result) {
     const file = result.testFilePath;
     if (result.testExecError) {
       const e = result.testExecError;
