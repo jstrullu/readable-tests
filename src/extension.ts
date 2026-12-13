@@ -7,7 +7,7 @@ import { InlineErrors } from './decorations';
 import { DetailsView } from './details';
 import { filterArgs, formatDuration, fullyQualifiedName, jsFullName, projectName, resultKey, RunTarget, summarize, TestResult, TreeNode } from './model';
 import { inspectProject, isNodeRunner, Runner, TestProject, watchTargets } from './projects';
-import { DebugRequest, LiveOutcome, TestRunner } from './runner';
+import { DebugRequest, LiveOutcome, RunCommand, TestRunner } from './runner';
 import { inspectNodeFolder, nodeRunnerBin } from './nodeProjects';
 import { clearSourceCache, goToJsTest, goToTest, openLocation, readSnippet, resolveSource } from './source';
 import { ResultStore } from './store';
@@ -132,7 +132,9 @@ export function activate(context: vscode.ExtensionContext): void {
     for (const p of projects.values()) {
       if (p.runner !== 'mtp' && p.runner !== 'xunit3') { continue; }
       try {
-        await runner.resolveRunCommand(p, { dotnetPath: cfg.get<string>('dotnetPath', 'dotnet'), configuration, framework: p.targetFrameworks.length > 1 ? (framework ?? p.targetFrameworks[0]) : undefined });
+        const cmd = await runner.resolveRunCommand(p, { dotnetPath: cfg.get<string>('dotnetPath', 'dotnet'), configuration, framework: p.targetFrameworks.length > 1 ? (framework ?? p.targetFrameworks[0]) : undefined });
+        // Comme l'explorateur de tests de Visual Studio : tests listés dès qu'un binaire existe, avant toute exécution.
+        if (p.runner === 'mtp' && !busy) { store.addDiscovered(p.path, await runner.discoverMtp(p, cmd)); render(); }
       } catch { /* sera retenté à l'exécution */ }
     }
   };
@@ -292,6 +294,12 @@ export function activate(context: vscode.ExtensionContext): void {
           const live = { passed: 0, failed: 0, skipped: 0 };
           tree.liveCounts.set(job.project, live);
           const onOutcome = (o: LiveOutcome) => { live[o]++; renderSoon(); };
+          // MTP : mode serveur (état de chaque test en direct) ; débogage, ou application qui ne s'y connecte pas : ligne de commande.
+          const runMtp = async (p: TestProject, tgt: RunTarget, fa: string[], cmd: RunCommand) => {
+            const extra = cfg.get<string[]>('mtp.extraArgs', []);
+            const live = runner.debug ? undefined : await runner.runMtpServer(p, cmd, tgt, extra, rs => { store.merge(job.project, tgt, rs); renderSoon(); });
+            return live ?? runner.runMtp(p, cmd, fa, extra, onOutcome);
+          };
           let res;
           try {
             res = isNodeRunner(project.runner)
@@ -302,7 +310,7 @@ export function activate(context: vscode.ExtensionContext): void {
                 exclude: cfg.get<string[]>('js.exclude', []),
               }, rs => { store.merge(job.project, target, rs); render(); })
               : project.runner === 'mtp'
-              ? await runner.runMtp(project, await runner.resolveRunCommand(project, { dotnetPath, configuration, framework: tfmOf(project) }), fArgs, cfg.get<string[]>('mtp.extraArgs', []), onOutcome)
+              ? await runMtp(project, target, fArgs, await runner.resolveRunCommand(project, { dotnetPath, configuration, framework: tfmOf(project) }))
               : project.runner === 'xunit3'
               ? await runner.runXunit(project, await runner.resolveRunCommand(project, { dotnetPath, configuration, framework: tfmOf(project) }), fArgs, cfg.get<string[]>('xunit3.extraArgs', []))
               : await runner.runVstest(project, { dotnetPath, configuration, framework: tfmOf(project), filterArgs: fArgs, extraArgs: cfg.get<string[]>('extraArgs', []) }, onOutcome);
