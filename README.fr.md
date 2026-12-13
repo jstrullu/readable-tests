@@ -40,7 +40,7 @@ L'interface suit la langue de VS Code (anglais ou français).
 - **.NET** : un seul build, seulement si nécessaire (cause indiquée), lancement direct des applications de test MTP, variables de `launchSettings.json` appliquées.
 - **JavaScript** : Vitest / Jest / Angular CLI du projet lancés avec `node`, uniquement sur les fichiers et tests sélectionnés.
 - **Projets en parallèle**.
-- **Progression en direct** : les résultats JavaScript s'affichent fichier par fichier pendant l'exécution. Les projets de test .NET affichent un compteur en direct des tests réussis / en échec / ignorés (VSTest et Microsoft.Testing.Platform) ; les résultats complets arrivent à la fin du projet.
+- **Progression en direct**, comme l'explorateur de tests de Visual Studio : les projets Microsoft.Testing.Platform (TUnit, runners MSTest / NUnit / xUnit v3) sont listés dès que leur binaire de test existe, avant toute exécution, et chaque test passe au vert ou au rouge dès qu'il se termine (mode serveur MTP, le protocole de Visual Studio). Les résultats JavaScript s'affichent fichier par fichier. Les projets VSTest affichent un compteur en direct ; leurs résultats complets arrivent à la fin du projet.
 - **Mode watch** (bouton œil de la vue Tests, désactivé par défaut) : enregistrer un fichier relance uniquement les projets de test concernés — le projet JavaScript qui contient le fichier, ou les projets de test .NET qui sont ou référencent le projet du fichier (tous pour un fichier hors projet, comme `Directory.Build.props`). Les enregistrements rapprochés sont regroupés (1 s) et un enregistrement pendant une exécution déclenche une seule relance à la fin.
 
 ## Prérequis
@@ -52,7 +52,7 @@ L'interface suit la langue de VS Code (anglais ou français).
 
 Voir le [README anglais](README.md#settings) : mêmes paramètres, descriptions traduites dans VS Code.
 
-Principales limites : pas de découverte avant la première exécution, débogage .NET avec l'extension C# uniquement, Angular uniquement avec le builder `@angular/build:unit-test` (Vitest, pas Karma), Yarn PnP non pris en charge, mode watch déclenché uniquement par les enregistrements dans VS Code, workspace approuvé requis.
+Principales limites : découverte avant la première exécution pour les projets MTP déjà compilés uniquement, débogage .NET avec l'extension C# uniquement, Angular uniquement avec le builder `@angular/build:unit-test` (Vitest, pas Karma), Yarn PnP non pris en charge, mode watch déclenché uniquement par les enregistrements dans VS Code, workspace approuvé requis.
 
 ## Confidentialité
 

@@ -1,13 +1,16 @@
 import { spawn, ChildProcess } from 'child_process';
+import { randomUUID } from 'crypto';
 import * as fs from 'fs';
+import * as net from 'net';
 import * as path from 'path';
 import { TestResult } from './model';
 import { TestProject } from './projects';
 import { convertReport, ReporterOutput } from './jsResults';
 import { globToRegExpSource, majorVersion, resolveBin } from './nodeProjects';
-import { RunTarget } from './model';
+import { Outcome, RunTarget } from './model';
 import { parseTrx } from './trxParser';
 import { t } from './i18n';
+import { MtpNode, nodeToResult, RpcConnection, selectNodes } from './mtpServer';
 
 export interface Log {
   append(text: string): void;
@@ -188,6 +191,67 @@ export class TestRunner {
     let res = await run(['--output', 'detailed']);
     if (res.code === 5 && !this.cancelled) { res = await run([]); }
     return this.collect(project, dir, res.code, mtpExit, 8);
+  }
+
+  /**
+   * MTP en mode serveur (comme Visual Studio) : découverte, puis exécution avec l'état de chaque test en direct.
+   * Le TRX reste la source des résultats finaux. undefined : l'application ne s'est pas connectée (repli sur runMtp).
+   */
+  async runMtpServer(project: TestProject, cmd: RunCommand, target: RunTarget, extraArgs: string[], onResults: (results: TestResult[]) => void): Promise<ProjectRunStatus | undefined> {
+    if (!fs.existsSync(cmd.targetPath)) {
+      return { ok: false, error: t('Test binary not found ({0}). Build first or set readableTests.build to "auto".', cmd.targetPath) };
+    }
+    const dir = this.newResultsDir(project);
+    const toResults = (nodes: MtpNode[], outcome?: Outcome) => nodes.flatMap(n => nodeToResult(n, project.path, outcome) ?? []);
+    let noMatch = false;
+    const session = await this.mtpSession(cmd, ['--results-directory', dir, '--report-trx', '--report-trx-filename', 'results.trx', ...extraArgs], async conn => {
+      const discovered: MtpNode[] = [];
+      conn.onTests = nodes => discovered.push(...nodes);
+      await conn.request('testing/discoverTests', { runId: randomUUID() });
+      const selected = selectNodes(discovered, target, project.path);
+      if (selected?.length === 0) { noMatch = true; return; }
+      // Tests à exécuter affichés « en cours » dès la découverte, y compris ceux jamais lancés.
+      onResults(toResults(selected ?? discovered, 'running'));
+      conn.onTests = nodes => onResults(toResults(nodes));
+      await conn.request('testing/runTests', { runId: randomUUID(), ...(selected ? { tests: selected } : {}) });
+    });
+    if (!session.connected && !this.cancelled) { fs.rmSync(dir, { recursive: true, force: true }); return undefined; }
+    if (noMatch) { fs.rmSync(dir, { recursive: true, force: true }); return { ok: true, results: [], warning: t('No test matches the filter.') }; }
+    return this.collect(project, dir, session.code, mtpExit, 8);
+  }
+
+  /** MTP : liste des tests sans les exécuter (affichés avant la première exécution). */
+  async discoverMtp(project: TestProject, cmd: RunCommand): Promise<TestResult[]> {
+    if (!fs.existsSync(cmd.targetPath)) { return []; }
+    const nodes: MtpNode[] = [];
+    await this.mtpSession(cmd, [], async conn => {
+      conn.onTests = n => nodes.push(...n);
+      await conn.request('testing/discoverTests', { runId: randomUUID() });
+    }, true);
+    return nodes.flatMap(n => nodeToResult(n, project.path, 'notRun') ?? []);
+  }
+
+  /**
+   * Lance l'application en `--server` et dialogue avec l'hôte de test. Une extension « hors processus » (TRX…)
+   * ajoute un processus contrôleur qui se connecte aussi : il ne gère pas la découverte et on le laisse faire.
+   */
+  private async mtpSession(cmd: RunCommand, args: string[], work: (conn: RpcConnection) => Promise<void>, quiet = false): Promise<{ code: number | null; connected: boolean }> {
+    const server = net.createServer();
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as net.AddressInfo).port;
+    let connected = false;
+    server.on('connection', socket => {
+      const conn = new RpcConnection(socket);
+      void (async () => {
+        const init = await conn.request('initialize', { processId: process.pid, clientInfo: { name: 'readable-tests', version: '1' }, capabilities: { testing: { debuggerProvider: false } } });
+        if (!init?.capabilities?.testing?.supportsDiscovery) { return; }
+        connected = true;
+        try { await work(conn); } finally { conn.notify('exit', {}); }
+      })().catch(e => this.log.appendLine(t('Error: {0}', (e as Error).message)));
+    });
+    try {
+      return { ...(await this.exec(cmd.command, [...cmd.args, '--server', '--client-host', '127.0.0.1', '--client-port', String(port), ...args], cmd.cwd, { env: cmd.env, quiet })), connected };
+    } finally { server.close(); }
   }
 
   /**

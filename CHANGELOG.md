@@ -4,6 +4,10 @@ All notable changes to this extension are documented here. Format: [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Visual Studio–like live results for Microsoft.Testing.Platform projects (TUnit, and the MSTest, NUnit and xUnit v3 MTP runners): tests are listed as soon as the test binary exists, before any run, then each test shows as running and turns green or red the moment it finishes. This uses MTP's server mode (JSON-RPC, the protocol of Visual Studio and C# Dev Kit), independent of the console language. The TRX file stays the source of the final results. If a test app does not connect in server mode, the run falls back to the command line. Debugging keeps the command line.
+
 ### Fixed
 
 - .NET on a non-English system (French Windows, for example): the live passed / failed / skipped count never appeared, and build errors were not reported, because `dotnet` wrote localized words ("Réussi", "échec", "erreur") that the extension did not recognise. `dotnet` now runs with `DOTNET_CLI_UI_LANGUAGE=en`, unless you set that variable yourself. Test messages and stack traces from .NET are therefore in English.
