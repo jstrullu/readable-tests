@@ -2,6 +2,12 @@
 
 All notable changes to this extension are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- .NET on a non-English system (French Windows, for example): the live passed / failed / skipped count never appeared, and build errors were not reported, because `dotnet` wrote localized words ("Réussi", "échec", "erreur") that the extension did not recognise. `dotnet` now runs with `DOTNET_CLI_UI_LANGUAGE=en`, unless you set that variable yourself. Test messages and stack traces from .NET are therefore in English.
+
 ## [1.0.0] — 2026-12-11
 
 First stable release: the extension is no longer marked as preview on the Marketplace.
