@@ -47,7 +47,8 @@ const EXIT_DRAIN_MS = 2000;
 /** Délai max après une annulation avant de considérer les processus comme terminés. */
 const CANCEL_GRACE_MS = 1500;
 
-const ENV = { DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1', TESTINGPLATFORM_TELEMETRY_OPTOUT: '1' };
+// Sortie dotnet en anglais (sauf choix explicite) : les erreurs de build et le compteur en direct sont lus dans la console.
+const ENV = { DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1', TESTINGPLATFORM_TELEMETRY_OPTOUT: '1', DOTNET_CLI_UI_LANGUAGE: process.env.DOTNET_CLI_UI_LANGUAGE ?? 'en' };
 
 export class TestRunner {
   private readonly procs = new Set<ChildProcess>();
