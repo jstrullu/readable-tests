@@ -3,7 +3,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { mergeCoverage, parseCobertura, readCoverage } from '../src/coverage';
+import { findCoverageSettings, mergeCoverage, parseCobertura, readCoverage } from '../src/coverage';
 import { TestRunner } from '../src/runner';
 
 const fixture = (n: string) => path.resolve(__dirname, '../../test/fixtures/coverage', n);
@@ -60,5 +60,26 @@ test('MTP avec couverture : --coverage Cobertura, coverage.settings.xml du proje
     assert.equal(args[args.indexOf('--coverage-output-format') + 1], 'cobertura');
     assert.equal(args[args.indexOf('--coverage-settings') + 1], path.join(tmp, 'coverage.settings.xml'));
     assert.deepEqual(res.coverage?.map(c => c.file), [path.normalize('/src/lib/Calc.cs')]);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('Réglages de couverture : à côté du projet, sinon en remontant jusqu\'à la racine du dépôt', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'covset-'));
+  const touch = (rel: string) => { fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true }); fs.writeFileSync(path.join(tmp, rel), ''); };
+  try {
+    touch('outside.runsettings');
+    touch('repo/.git/HEAD');
+    touch('repo/src/A/A.csproj');
+    touch('repo/src/B/B.csproj');
+    touch('repo/src/B/x.runsettings');
+    touch('repo/src/B/y.runsettings');
+    const project = (p: string) => path.join(tmp, 'repo/src', p);
+    assert.equal(findCoverageSettings(project('A/A.csproj')), undefined, 'arrêt à la racine du dépôt, pas au-dessus');
+    touch('repo/coverage.runsettings');
+    touch('repo/ci.runsettings');
+    assert.equal(findCoverageSettings(project('A/A.csproj')), path.join(tmp, 'repo/coverage.runsettings'));
+    assert.equal(findCoverageSettings(project('B/B.csproj')), path.join(tmp, 'repo/coverage.runsettings'), 'plusieurs *.runsettings : ambigu, on remonte');
+    touch('repo/src/A/coverage.settings.xml');
+    assert.equal(findCoverageSettings(project('A/A.csproj')), path.join(tmp, 'repo/src/A/coverage.settings.xml'), 'le plus proche gagne');
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });

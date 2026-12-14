@@ -2,6 +2,12 @@
 
 All notable changes to this extension are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- Run with coverage ignored a `coverage.runsettings` file: only `coverage.settings.xml` next to the `.csproj` was picked up. The extension now looks for `coverage.settings.xml`, `coverage.runsettings` or a single `*.runsettings`, next to the project and then in parent folders up to the repository (`.git`) or solution (`.sln`) folder. Microsoft.Testing.Platform gets it with `--coverage-settings` (it accepts the `.runsettings` format), VSTest with `--settings`.
+
 ## [1.2.0] — 2026-12-14
 
 ### Added
