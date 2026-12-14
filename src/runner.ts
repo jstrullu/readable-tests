@@ -10,6 +10,7 @@ import { globToRegExpSource, majorVersion, resolveBin } from './nodeProjects';
 import { Outcome, resultKey, RunTarget } from './model';
 import { parseTrx } from './trxParser';
 import { t } from './i18n';
+import { FileCoverageData, readCoverage } from './coverage';
 import { MtpNode, nodeToResult, RpcConnection, selectNodes } from './mtpServer';
 
 export interface Log {
@@ -18,7 +19,7 @@ export interface Log {
 }
 
 export type ProjectRunStatus =
-  | { ok: true; results: TestResult[]; warning?: string }
+  | { ok: true; results: TestResult[]; warning?: string; coverage?: FileCoverageData[] }
   | { ok: false; error: string };
 
 export interface RunCommand { command: string; args: string[]; cwd: string; targetPath: string; env: Record<string, string> }
@@ -61,6 +62,8 @@ export class TestRunner {
   private readonly runCommands = new Map<string, RunCommand>();
   /** Défini pendant une exécution en mode debug : lance (ou attache) le débogueur de VS Code. */
   debug?: (req: DebugRequest) => Promise<void>;
+  /** Défini pendant une exécution avec couverture : rapport Cobertura lu avec les résultats. */
+  coverage = false;
 
   constructor(private readonly log: Log, private readonly resultsRoot: string) {}
 
@@ -186,7 +189,7 @@ export class TestRunner {
     }
     const dir = this.newResultsDir(project);
     const run = (output: string[]) => this.exec(cmd.command, [...cmd.args, '--results-directory', dir, '--report-trx', '--report-trx-filename', 'results.trx',
-      '--no-progress', '--no-ansi', ...output, ...filterArgs, ...extraArgs], cmd.cwd, { env: cmd.env, onLine: liveLine(onOutcome), debugType: 'coreclr' });
+      '--no-progress', '--no-ansi', ...output, ...this.mtpCoverageArgs(project), ...filterArgs, ...extraArgs], cmd.cwd, { env: cmd.env, onLine: liveLine(onOutcome), debugType: 'coreclr' });
     // --output detailed : une ligne par test (compteur en direct). Option rejetée (code 5, ancienne plateforme) : sans.
     let res = await run(['--output', 'detailed']);
     if (res.code === 5 && !this.cancelled) { res = await run([]); }
@@ -208,7 +211,7 @@ export class TestRunner {
     // (attaché au processus lancé) ne suit pas. Les résultats finaux sont alors ceux reçus par le protocole.
     const debugging = !!this.debug;
     const final = new Map<string, TestResult>();
-    const report = debugging ? [] : ['--results-directory', dir, '--report-trx', '--report-trx-filename', 'results.trx'];
+    const report = debugging ? [] : ['--results-directory', dir, '--report-trx', '--report-trx-filename', 'results.trx', ...this.mtpCoverageArgs(project)];
     const session = await this.mtpSession(cmd, [...report, ...extraArgs], async conn => {
       const discovered: MtpNode[] = [];
       conn.onTests = nodes => discovered.push(...nodes);
@@ -265,6 +268,17 @@ export class TestRunner {
   }
 
   /**
+   * Couverture MTP (Microsoft.Testing.Extensions.CodeCoverage, inclus dans TUnit) au format Cobertura,
+   * avec le coverage.settings.xml placé à côté du projet s'il existe.
+   */
+  private mtpCoverageArgs(project: TestProject): string[] {
+    if (!this.coverage) { return []; }
+    const settings = path.join(path.dirname(project.path), 'coverage.settings.xml');
+    return ['--coverage', '--coverage-output-format', 'cobertura', '--coverage-output', 'coverage.cobertura.xml',
+      ...(fs.existsSync(settings) ? ['--coverage-settings', settings] : [])];
+  }
+
+  /**
    * xUnit v3 sans MTP : ligne de commande native du binaire. `-result-trx` (3.x+) remplace `-trx`,
    * déprécié puis retiré : on retente avec l'ancien nom si le binaire ne connaît pas le nouveau.
    */
@@ -287,7 +301,7 @@ export class TestRunner {
     // Logger console "normal" : une ligne par test (compteur en direct), sauf si l'utilisateur configure déjà le sien.
     const consoleLogger = o.extraArgs.some(a => /^console\b/i.test(a)) ? [] : ['--logger', 'console;verbosity=normal'];
     const args = ['test', project.path, '--no-build', '--nologo', '-c', o.configuration, ...(o.framework ? ['-f', o.framework] : []),
-      '--logger', 'trx', ...consoleLogger, '--results-directory', dir, ...o.filterArgs, ...o.extraArgs];
+      '--logger', 'trx', ...consoleLogger, ...(this.coverage ? ['--collect', 'Code Coverage;Format=cobertura'] : []), '--results-directory', dir, ...o.filterArgs, ...o.extraArgs];
     // Debug : testhost attend un débogueur et affiche « Process Id: 1234, Name: dotnet » ; on s'y attache.
     const live = liveLine(onOutcome);
     const debug = this.debug;
@@ -324,7 +338,8 @@ export class TestRunner {
       const filter = o.exclude.length ? [`--filter=${path.join(o.reportersDir, 'jest-filter.cjs')}`] : [];
       env.READABLE_TESTS_EXCLUDE = JSON.stringify(o.exclude.map(globToRegExpSource));
       env.READABLE_TESTS_JEST_MAJOR = String(script ? majorVersion(script.version) : 30);
-      args = ['--ci', '--testLocationInResults', ...(this.debug ? ['--runInBand'] : []), '--passWithNoTests', '--reporters=default', `--reporters=${path.join(o.reportersDir, 'jest.cjs')}`, ...filter,
+      args = ['--ci', '--testLocationInResults', ...(this.debug ? ['--runInBand'] : []),
+        ...(this.coverage ? ['--coverage', '--coverageReporters=cobertura', `--coverageDirectory=${dir}`] : []), '--passWithNoTests', '--reporters=default', `--reporters=${path.join(o.reportersDir, 'jest.cjs')}`, ...filter,
         ...(sel.pattern ? ['-t', sel.pattern] : []), ...o.extraArgs, ...(sel.files.length ? ['--runTestsByPath', ...sel.files] : [])];
     } else if (project.runner === 'angular') {
       script = resolveBin(root, '@angular/cli', 'ng');
@@ -336,7 +351,9 @@ export class TestRunner {
       script = resolveBin(root, 'vitest', 'vitest');
       const withLocation = script && majorVersion(script.version) >= 4 ? ['--includeTaskLocation'] : [];
       // --exclude de Vitest s'ajoute aux exclusions de la configuration.
-      args = ['run', '--reporter=default', `--reporter=${path.join(o.reportersDir, 'vitest.mjs')}`, '--passWithNoTests', ...withLocation,
+      // reportOnFailure : sans lui, Vitest n'écrit pas la couverture si un test échoue.
+      const coverage = this.coverage ? ['--coverage.enabled', '--coverage.reporter=cobertura', `--coverage.reportsDirectory=${dir}`, '--coverage.reportOnFailure'] : [];
+      args = ['run', '--reporter=default', `--reporter=${path.join(o.reportersDir, 'vitest.mjs')}`, '--passWithNoTests', ...withLocation, ...coverage,
         ...o.exclude.map(g => `--exclude=${g}`), ...(sel.pattern ? ['-t', sel.pattern] : []), ...o.extraArgs, ...sel.files];
     }
     if (!script) {
@@ -362,7 +379,7 @@ export class TestRunner {
       if (res.code === null) { return { ok: false, error: t('Cannot start "{0}".', o.nodePath) }; }
       if (!fs.existsSync(output)) { return { ok: false, error: t('No results produced (code {0}): see the output.', res.code) }; }
       const report = JSON.parse(fs.readFileSync(output, 'utf8')) as ReporterOutput;
-      return { ok: true, results: convertReport(report, project.path, root) };
+      return { ok: true, results: convertReport(report, project.path, root), coverage: this.coverage ? readCoverage(dir) : undefined };
     } catch (e) {
       return { ok: false, error: t('Cannot read results: {0}', (e as Error).message) };
     } finally {
@@ -396,7 +413,7 @@ export class TestRunner {
       let warning: string | undefined;
       if (noMatchCode !== undefined && exitCode === noMatchCode) { warning = t('No test matches the filter.'); }
       else if (exitMessage(exitCode)) { warning = `${exitMessage(exitCode)} ${t('Partial results.')}`; }
-      return { ok: true, results, warning };
+      return { ok: true, results, warning, coverage: this.coverage ? readCoverage(dir) : undefined };
     } catch (e) {
       return { ok: false, error: t('Cannot read results: {0}', (e as Error).message) };
     } finally {

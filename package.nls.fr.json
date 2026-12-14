@@ -4,6 +4,8 @@
   "view.details": "Détails",
   "command.category": "Readable Tests",
   "command.runAll": "Lancer tous les tests",
+  "command.runAllWithCoverage": "Lancer tous les tests avec couverture",
+  "command.runNodeWithCoverage": "Lancer avec couverture",
   "command.runFailed": "Relancer les tests en échec",
   "command.cancel": "Arrêter",
   "command.refresh": "Redécouvrir les projets",

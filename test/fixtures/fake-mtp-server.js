@@ -7,6 +7,7 @@ const args = process.argv.slice(2);
 const arg = name => args[args.indexOf(name) + 1];
 const port = Number(arg('--client-port'));
 const resultsDir = args.includes('--results-directory') ? arg('--results-directory') : undefined;
+if (process.env.FAKE_MTP_ARGS) { fs.writeFileSync(process.env.FAKE_MTP_ARGS, JSON.stringify(args)); }
 
 const node = (method, display, state, extra = {}) => ({
   uid: `Shop.Tests.CartTests.${display}`, 'display-name': display, 'node-type': 'action', 'execution-state': state,
@@ -59,6 +60,7 @@ connect((msg, send, socket) => {
       updates(send, msg.params.runId, [{ ...t, 'execution-state': state, 'time.duration-ms': 12, ...(state === 'failed' ? { 'error.message': 'boom' } : {}) }]);
     }
     if (resultsDir) { fs.writeFileSync(path.join(resultsDir, 'results.trx'), fs.readFileSync(path.join(__dirname, 'tunit-mtp.trx'))); }
+    if (resultsDir && args.includes('--coverage')) { fs.writeFileSync(path.join(resultsDir, arg('--coverage-output')), fs.readFileSync(path.join(__dirname, 'coverage', 'mscodecoverage.cobertura.xml'))); }
     send({ jsonrpc: '2.0', id: msg.id, result: { attachments: [] } });
   } else if (msg.method === 'exit') {
     socket.end(); controller.end();

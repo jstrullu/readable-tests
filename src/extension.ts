@@ -13,6 +13,7 @@ import { clearSourceCache, goToJsTest, goToTest, openLocation, readSnippet, reso
 import { ResultStore } from './store';
 import { TestTreeProvider } from './tree';
 import { setTranslator, t } from './i18n';
+import { FileCoverageData, mergeCoverage } from './coverage';
 
 const STATE_KEY = 'readableTests.results.v1';
 /** Au-delà, la ligne de commande devient trop longue (limite Windows ~32k) : on relance le projet entier. */
@@ -187,11 +188,46 @@ export function activate(context: vscode.ExtensionContext): void {
     } finally { subs.forEach(d => d.dispose()); }
   };
 
-  const run = async (jobs: Job[], debug = false) => {
+  // ---------- Couverture : affichage natif de VS Code (explorateur, éditeur, vue Test Coverage) ----------
+
+  // Contrôleur de tests sans éléments : il ne sert qu'à publier la couverture de nos exécutions.
+  const testController = vscode.tests.createTestController('readableTests', 'Readable Tests');
+  const coverageDetails = new WeakMap<vscode.FileCoverage, FileCoverageData>();
+  const coverageProfile = testController.createRunProfile(t('Run with Coverage'), vscode.TestRunProfileKind.Coverage,
+    () => vscode.commands.executeCommand('readableTests.runAllWithCoverage'), false);
+  coverageProfile.loadDetailedCoverage = async (_run, fc) => {
+    const d = coverageDetails.get(fc);
+    return d ? Object.entries(d.lines).map(([n, hits]) => {
+      const b = d.branches[+n];
+      const branches = b ? Array.from({ length: b[1] }, (_, i) => new vscode.BranchCoverage(i < b[0])) : [];
+      return new vscode.StatementCoverage(hits, new vscode.Position(+n - 1, 0), branches);
+    }) : [];
+  };
+  context.subscriptions.push(testController);
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const publishCoverage = (data: FileCoverageData[]) => {
+    const coverageRun = testController.createTestRun(new vscode.TestRunRequest(undefined, undefined, coverageProfile), t('Coverage'), false);
+    for (const d of data) {
+      const lines = Object.values(d.lines);
+      const branches = Object.values(d.branches);
+      const fc = new vscode.FileCoverage(vscode.Uri.file(d.file), new vscode.TestCoverageCount(lines.filter(h => h > 0).length, lines.length),
+        branches.length ? new vscode.TestCoverageCount(sum(branches.map(b => b[0])), sum(branches.map(b => b[1]))) : undefined);
+      coverageDetails.set(fc, d);
+      coverageRun.addCoverage(fc);
+    }
+    coverageRun.end();
+  };
+  /** Couverture des projets de l'exécution en cours (undefined : exécution sans couverture). */
+  let runCoverage: FileCoverageData[] | undefined;
+
+  const run = async (jobs: Job[], debug = false, coverage = false) => {
     if (busy) { void vscode.window.showWarningMessage(t('A run is already in progress.')); return; }
     busy = true;
     runner.debug = debug ? startDebug : undefined;
-    try { await runJobs(jobs); } finally { busy = false; runner.debug = undefined; }
+    runner.coverage = coverage;
+    runCoverage = coverage ? [] : undefined;
+    try { await runJobs(jobs); } finally { busy = false; runner.debug = undefined; runner.coverage = false; }
+    if (runCoverage) { publishCoverage(mergeCoverage(runCoverage)); runCoverage = undefined; }
     // Enregistrement pendant l'exécution : une seule relance, avec le code le plus récent.
     if (watching && pending.size) { watchRun(); }
   };
@@ -324,6 +360,10 @@ export function activate(context: vscode.ExtensionContext): void {
           if (res.ok) {
             store.apply(job.project, target, res.results);
             if (res.warning) { warnings.push(`${projectName(job.project)} : ${res.warning}`); }
+            if (runCoverage) {
+              // xUnit v3 natif, Angular, ou extension de couverture absente du projet : aucun rapport.
+              if (res.coverage?.length) { runCoverage.push(...res.coverage); } else { warnings.push(`${projectName(job.project)} : ${t('no coverage data (see the output).')}`); }
+            }
           } else {
             fail(job, res.error);
           }
@@ -387,12 +427,14 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const cmd = (id: string, fn: (...a: any[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(id, fn));
 
-  cmd('readableTests.runAll', () => {
+  const runAll = (coverage: boolean) => {
     // Un projet JS dont les dépendances ne sont pas installées est sauté (signalé), pas une erreur bloquante.
     const skipped = [...projects.values()].filter(p => p.notInstalled);
     for (const p of skipped) { output.appendLine(t('{0}: skipped, dependencies are not installed (run npm install in {1}).', p.label ?? projectName(p.path), p.root ?? '')); }
-    return run([...projects.values()].filter(p => !p.notInstalled).map(p => ({ project: p.path, target: { kind: 'all' } })));
-  });
+    return run([...projects.values()].filter(p => !p.notInstalled).map(p => ({ project: p.path, target: { kind: 'all' } })), false, coverage);
+  };
+  cmd('readableTests.runAll', () => runAll(false));
+  cmd('readableTests.runAllWithCoverage', () => runAll(true));
   cmd('readableTests.runFailed', () => {
     const byProject = new Map<string, TestResult[]>();
     for (const r of store.failed()) {
@@ -406,6 +448,7 @@ export function activate(context: vscode.ExtensionContext): void {
   cmd('readableTests.goToSource', (node: TreeNode) => navigate(node.className!, node.methodName, node.result ?? leaves(node)[0], node.kind === 'class'));
   cmd('readableTests.cancel', () => { runner.cancel(); debugSessions.forEach(s => void vscode.debug.stopDebugging(s)); });
   cmd('readableTests.debugNode', (node: TreeNode) => run(jobsFor(node), true));
+  cmd('readableTests.runNodeWithCoverage', (node: TreeNode) => run(jobsFor(node), false, true));
   cmd('readableTests.refresh', () => discover());
   cmd('readableTests.showOutput', () => output.show(true));
   cmd('readableTests.watchOn', () => setWatching(true));

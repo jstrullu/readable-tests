@@ -4,6 +4,8 @@
   "view.details": "Details",
   "command.category": "Readable Tests",
   "command.runAll": "Run All Tests",
+  "command.runAllWithCoverage": "Run All Tests with Coverage",
+  "command.runNodeWithCoverage": "Run with Coverage",
   "command.runFailed": "Rerun Failed Tests",
   "command.cancel": "Stop",
   "command.refresh": "Rediscover Projects",
