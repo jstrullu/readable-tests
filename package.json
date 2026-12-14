@@ -95,6 +95,18 @@
         "category": "%command.category%"
       },
       {
+        "command": "readableTests.runAllWithCoverage",
+        "title": "%command.runAllWithCoverage%",
+        "icon": "$(coverage)",
+        "category": "%command.category%"
+      },
+      {
+        "command": "readableTests.runNodeWithCoverage",
+        "title": "%command.runNodeWithCoverage%",
+        "icon": "$(coverage)",
+        "category": "%command.category%"
+      },
+      {
         "command": "readableTests.runFailed",
         "title": "%command.runFailed%",
         "icon": "$(debug-rerun)",
@@ -186,6 +198,11 @@
           "group": "navigation@2"
         },
         {
+          "command": "readableTests.runAllWithCoverage",
+          "when": "view == readableTests.tree && !readableTests.running",
+          "group": "navigation@2"
+        },
+        {
           "command": "readableTests.cancel",
           "when": "view == readableTests.tree && readableTests.running",
           "group": "navigation@1"
@@ -233,6 +250,11 @@
       ],
       "view/item/context": [
         {
+          "command": "readableTests.runNodeWithCoverage",
+          "when": "view == readableTests.tree && !readableTests.running",
+          "group": "run@1"
+        },
+        {
           "command": "readableTests.runNode",
           "when": "view == readableTests.tree && !readableTests.running",
           "group": "inline@1"
@@ -249,6 +271,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "readableTests.runNodeWithCoverage",
+          "when": "false"
+        },
         {
           "command": "readableTests.runNode",
           "when": "false"

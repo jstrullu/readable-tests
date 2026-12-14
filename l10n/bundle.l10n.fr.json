@@ -97,5 +97,8 @@
   "Debugging .NET tests requires the C# extension (ms-dotnettools.csharp).": "Le débogage des tests .NET nécessite l’extension C# (ms-dotnettools.csharp).",
   "Debug tests": "Déboguer les tests",
   "Cannot start the debugger.": "Impossible de lancer le débogueur.",
-  "Test process disconnected.": "Processus de test déconnecté."
+  "Test process disconnected.": "Processus de test déconnecté.",
+  "Run with Coverage": "Lancer avec couverture",
+  "Coverage": "Couverture",
+  "no coverage data (see the output).": "aucune donnée de couverture (voir la sortie)."
 }

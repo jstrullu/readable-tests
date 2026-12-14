@@ -2,6 +2,12 @@
 
 All notable changes to this extension are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Run with coverage: a coverage button in the Tests view (all projects) and a context-menu entry on projects, classes and tests. The coverage is shown with VS Code's built-in coverage display: Explorer percentages, covered and uncovered lines and branches in the editor, Test Coverage view. Reports are read in Cobertura format from Microsoft.Testing.Platform (`--coverage`, with the project's `coverage.settings.xml` if present), VSTest (Microsoft Code Coverage collector), Vitest and Jest. A file tested by several projects adds up their coverage.
+
 ## [1.1.1] — 2026-12-14
 
 ### Fixed

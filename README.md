@@ -36,6 +36,7 @@ Test Explorer shows you *that* a test failed. Readable Tests shows you *why*, at
 - Status, **real elapsed time** (parallel-aware: not the sum of test durations), one-line failure summary on failed tests.
 - Run everything, a project, a class / `describe`, a single test, or **only the failures**. Filter by name, or show failures only.
 - **Debug** a test, a class / `describe` or a project with the debug button: breakpoints work, and the results land in the tree when the session ends. JavaScript uses VS Code's Node debugger. .NET needs the [C# extension](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.csharp): Microsoft.Testing.Platform and xUnit v3 test apps are launched under the debugger, VSTest test hosts are attached to.
+- **Run with coverage** (coverage button in the Tests view, or right-click a project / class / test): the coverage shows in VS Code's own coverage display — percentages in the Explorer, covered and uncovered lines in the editor, the Test Coverage view. .NET: Microsoft.Testing.Platform with `--coverage` (Microsoft.Testing.Extensions.CodeCoverage, included in TUnit; a `coverage.settings.xml` next to the `.csproj` is passed automatically), VSTest with the built-in Microsoft Code Coverage collector. JavaScript: Vitest (needs `@vitest/coverage-v8` or `@vitest/coverage-istanbul` in the project) and Jest.
 - Run summary: counts, failures with their one-line reason, the 5 slowest tests.
 
 ![Run summary](images/details-summary.png)
@@ -99,6 +100,7 @@ Filters: `--treenode-filter` (TUnit), `--filter-class` / `--filter-method` (xUni
 - **Live progress**: Vitest ≤ 2 shows results only at the end. xUnit v3 with its native command line (`xunit3` runner) has no live count. Jest running files in parallel can finish them all at once, so results then arrive together.
 - **Discovery before the first run** only for Microsoft.Testing.Platform projects that have already been built. VSTest, native xUnit v3 and JavaScript tests appear once their project has run.
 - **Debugging .NET tests** requires the C# extension (its debugger only runs in Microsoft builds of VS Code, not in VSCodium). Jest runs in band (`--runInBand`) while debugging.
+- **Coverage** is not available for native xUnit v3 (`xunit3` runner) or the Angular CLI; a warning says so after the run.
 - **Angular**: only the `@angular/build:unit-test` builder (Vitest, the default for new projects). Karma is not supported. `ng test` compiles the project on every run (a few seconds).
 - **Jest**: console output is not attached to individual tests (Jest reports it per file).
 - **Vitest < 4**: no test location for passing tests — "Go to code" searches the test title in the file.

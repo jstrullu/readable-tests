@@ -34,6 +34,7 @@ L'interface suit la langue de VS Code (anglais ou français).
 - Statut, **temps réellement écoulé** (tient compte du parallélisme), résumé d'une ligne sur les tests en échec.
 - Lancer tout, un projet, une classe / un `describe`, un test, ou **seulement les échecs**.
 - **Déboguer** un test, une classe / un `describe` ou un projet avec le bouton de débogage : points d'arrêt actifs, résultats dans l'arbre à la fin de la session. JavaScript : débogueur Node de VS Code. .NET : [extension C#](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.csharp) requise (applications MTP et xUnit v3 lancées sous le débogueur, testhost VSTest attaché).
+- **Lancer avec couverture** (bouton couverture de la vue Tests, ou clic droit sur un projet / une classe / un test) : la couverture s'affiche avec l'affichage natif de VS Code — pourcentages dans l'explorateur, lignes couvertes ou non dans l'éditeur, vue Test Coverage. .NET : Microsoft.Testing.Platform avec `--coverage` (Microsoft.Testing.Extensions.CodeCoverage, inclus dans TUnit ; un `coverage.settings.xml` à côté du `.csproj` est transmis automatiquement), VSTest avec le collecteur Microsoft Code Coverage intégré. JavaScript : Vitest (avec `@vitest/coverage-v8` ou `@vitest/coverage-istanbul` dans le projet) et Jest. Non disponible pour xUnit v3 natif et l'Angular CLI.
 
 ### Une exécution rapide
 
