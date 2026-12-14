@@ -7,7 +7,7 @@ import { TestResult } from './model';
 import { TestProject } from './projects';
 import { convertReport, ReporterOutput } from './jsResults';
 import { globToRegExpSource, majorVersion, resolveBin } from './nodeProjects';
-import { Outcome, RunTarget } from './model';
+import { Outcome, resultKey, RunTarget } from './model';
 import { parseTrx } from './trxParser';
 import { t } from './i18n';
 import { MtpNode, nodeToResult, RpcConnection, selectNodes } from './mtpServer';
@@ -204,7 +204,12 @@ export class TestRunner {
     const dir = this.newResultsDir(project);
     const toResults = (nodes: MtpNode[], outcome?: Outcome) => nodes.flatMap(n => nodeToResult(n, project.path, outcome) ?? []);
     let noMatch = false;
-    const session = await this.mtpSession(cmd, ['--results-directory', dir, '--report-trx', '--report-trx-filename', 'results.trx', ...extraArgs], async conn => {
+    // Debug : pas de TRX. Son extension hors processus lance les tests dans un processus enfant, que le débogueur
+    // (attaché au processus lancé) ne suit pas. Les résultats finaux sont alors ceux reçus par le protocole.
+    const debugging = !!this.debug;
+    const final = new Map<string, TestResult>();
+    const report = debugging ? [] : ['--results-directory', dir, '--report-trx', '--report-trx-filename', 'results.trx'];
+    const session = await this.mtpSession(cmd, [...report, ...extraArgs], async conn => {
       const discovered: MtpNode[] = [];
       conn.onTests = nodes => discovered.push(...nodes);
       await conn.request('testing/discoverTests', { runId: randomUUID() });
@@ -212,11 +217,16 @@ export class TestRunner {
       if (selected?.length === 0) { noMatch = true; return; }
       // Tests à exécuter affichés « en cours » dès la découverte, y compris ceux jamais lancés.
       onResults(toResults(selected ?? discovered, 'running'));
-      conn.onTests = nodes => onResults(toResults(nodes));
+      conn.onTests = nodes => { const rs = toResults(nodes); rs.forEach(r => final.set(resultKey(r), r)); onResults(rs); };
       await conn.request('testing/runTests', { runId: randomUUID(), ...(selected ? { tests: selected } : {}) });
     });
     if (!session.connected && !this.cancelled) { fs.rmSync(dir, { recursive: true, force: true }); return undefined; }
     if (noMatch) { fs.rmSync(dir, { recursive: true, force: true }); return { ok: true, results: [], warning: t('No test matches the filter.') }; }
+    if (debugging) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      if (this.cancelled) { return { ok: false, error: t('Run cancelled.') }; }
+      return { ok: true, results: [...final.values()].filter(r => r.outcome !== 'running') };
+    }
     return this.collect(project, dir, session.code, mtpExit, 8);
   }
 
@@ -227,7 +237,7 @@ export class TestRunner {
     await this.mtpSession(cmd, [], async conn => {
       conn.onTests = n => nodes.push(...n);
       await conn.request('testing/discoverTests', { runId: randomUUID() });
-    }, true);
+    }, true, false);
     return nodes.flatMap(n => nodeToResult(n, project.path, 'notRun') ?? []);
   }
 
@@ -235,7 +245,7 @@ export class TestRunner {
    * Lance l'application en `--server` et dialogue avec l'hôte de test. Une extension « hors processus » (TRX…)
    * ajoute un processus contrôleur qui se connecte aussi : il ne gère pas la découverte et on le laisse faire.
    */
-  private async mtpSession(cmd: RunCommand, args: string[], work: (conn: RpcConnection) => Promise<void>, quiet = false): Promise<{ code: number | null; connected: boolean }> {
+  private async mtpSession(cmd: RunCommand, args: string[], work: (conn: RpcConnection) => Promise<void>, quiet = false, debug = !!this.debug): Promise<{ code: number | null; connected: boolean }> {
     const server = net.createServer();
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     const port = (server.address() as net.AddressInfo).port;
@@ -250,7 +260,7 @@ export class TestRunner {
       })().catch(e => this.log.appendLine(t('Error: {0}', (e as Error).message)));
     });
     try {
-      return { ...(await this.exec(cmd.command, [...cmd.args, '--server', '--client-host', '127.0.0.1', '--client-port', String(port), ...args], cmd.cwd, { env: cmd.env, quiet })), connected };
+      return { ...(await this.exec(cmd.command, [...cmd.args, '--server', '--client-host', '127.0.0.1', '--client-port', String(port), ...args], cmd.cwd, { env: cmd.env, quiet, debugType: debug ? 'coreclr' : undefined })), connected };
     } finally { server.close(); }
   }
 

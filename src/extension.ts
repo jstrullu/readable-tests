@@ -294,10 +294,10 @@ export function activate(context: vscode.ExtensionContext): void {
           const live = { passed: 0, failed: 0, skipped: 0 };
           tree.liveCounts.set(job.project, live);
           const onOutcome = (o: LiveOutcome) => { live[o]++; renderSoon(); };
-          // MTP : mode serveur (état de chaque test en direct) ; débogage, ou application qui ne s'y connecte pas : ligne de commande.
+          // MTP : mode serveur (état de chaque test en direct, y compris en debug) ; application qui ne s'y connecte pas : ligne de commande.
           const runMtp = async (p: TestProject, tgt: RunTarget, fa: string[], cmd: RunCommand) => {
             const extra = cfg.get<string[]>('mtp.extraArgs', []);
-            const live = runner.debug ? undefined : await runner.runMtpServer(p, cmd, tgt, extra, rs => { store.merge(job.project, tgt, rs); renderSoon(); });
+            const live = await runner.runMtpServer(p, cmd, tgt, extra, rs => { store.merge(job.project, tgt, rs); renderSoon(); });
             return live ?? runner.runMtp(p, cmd, fa, extra, onOutcome);
           };
           let res;
