@@ -2,6 +2,12 @@
 
 All notable changes to this extension are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.1] — 2026-12-14
+
+### Fixed
+
+- Debugging a Microsoft.Testing.Platform test (TUnit…) never stopped at breakpoints. The TRX report is an out-of-process extension: it made the launched process a controller that runs the tests in a child process, which the debugger was not attached to. Debug runs no longer ask for a TRX, so the tests run in the debugged process; their results come from the MTP server protocol, live, as in normal runs.
+
 ## [1.1.0] — 2026-12-13
 
 ### Added

@@ -70,3 +70,28 @@ test('MTP serveur : session complète (contrôleur ignoré, découverte, exécut
     assert.deepEqual(logged.filter(l => /error|erreur/i.test(l)), [], 'aucune requête envoyée au contrôleur');
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
+
+test('MTP serveur en debug : un seul processus (pas de TRX, donc pas de contrôleur), résultats du protocole', { timeout: 30_000 }, async () => {
+  const { spawn } = await import('child_process');
+  const fixture = path.resolve(__dirname, '../../test/fixtures/fake-mtp-server.js');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mtp-dbg-'));
+  const runner = new TestRunner({ append: () => {}, appendLine: () => {} } as never, tmp);
+  const requests: string[][] = [];
+  // Débogueur simulé : lance le programme demandé et rend la main à la fin de la session.
+  runner.debug = req => new Promise(resolve => {
+    if (req.kind !== 'launch') { return resolve(); }
+    requests.push([req.type, ...req.args]);
+    spawn(req.command, req.args, { cwd: req.cwd, env: { ...process.env, ...req.env }, stdio: 'ignore' }).on('exit', () => resolve());
+  });
+  const project = { path: path.join(tmp, 'Shop.Tests.csproj'), runner: 'mtp' as const, framework: 'tunit' as const, targetFrameworks: [] };
+  const cmd = { command: process.execPath, args: [fixture], cwd: tmp, targetPath: fixture, env: { FAKE_MTP_LOG: path.join(tmp, 'wanted.json') } };
+  try {
+    const res = await runner.runMtpServer(project, cmd, { kind: 'all' }, [], () => {});
+    if (!res?.ok) { assert.fail(res ? res.error : 'pas de connexion'); }
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0][0], 'coreclr');
+    assert.ok(requests[0].includes('--server'), 'lancé en mode serveur sous le débogueur');
+    assert.ok(!requests[0].includes('--report-trx'), 'pas de TRX : il ajouterait un processus contrôleur');
+    assert.deepEqual(res.results.map(r => `${r.displayName}=${r.outcome}`).sort(), ['Discount(0.5)=passed', 'Discount(1.5)=failed', 'Total_IsComputed=failed']);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
