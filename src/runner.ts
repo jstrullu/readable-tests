@@ -10,7 +10,7 @@ import { globToRegExpSource, majorVersion, resolveBin } from './nodeProjects';
 import { Outcome, resultKey, RunTarget } from './model';
 import { parseTrx } from './trxParser';
 import { t } from './i18n';
-import { FileCoverageData, readCoverage } from './coverage';
+import { FileCoverageData, findCoverageSettings, readCoverage } from './coverage';
 import { MtpNode, nodeToResult, RpcConnection, selectNodes } from './mtpServer';
 
 export interface Log {
@@ -269,13 +269,20 @@ export class TestRunner {
 
   /**
    * Couverture MTP (Microsoft.Testing.Extensions.CodeCoverage, inclus dans TUnit) au format Cobertura,
-   * avec le coverage.settings.xml placé à côté du projet s'il existe.
+   * avec les réglages du projet s'il en a (--coverage-settings accepte aussi le format .runsettings).
    */
   private mtpCoverageArgs(project: TestProject): string[] {
     if (!this.coverage) { return []; }
-    const settings = path.join(path.dirname(project.path), 'coverage.settings.xml');
+    const settings = findCoverageSettings(project.path);
     return ['--coverage', '--coverage-output-format', 'cobertura', '--coverage-output', 'coverage.cobertura.xml',
-      ...(fs.existsSync(settings) ? ['--coverage-settings', settings] : [])];
+      ...(settings ? ['--coverage-settings', settings] : [])];
+  }
+
+  /** VSTest : collecteur Microsoft Code Coverage, avec le .runsettings du projet s'il en a un. */
+  private vstestCoverageArgs(project: TestProject): string[] {
+    if (!this.coverage) { return []; }
+    const settings = findCoverageSettings(project.path);
+    return ['--collect', 'Code Coverage;Format=cobertura', ...(settings && /\.runsettings$/i.test(settings) ? ['--settings', settings] : [])];
   }
 
   /**
@@ -301,7 +308,7 @@ export class TestRunner {
     // Logger console "normal" : une ligne par test (compteur en direct), sauf si l'utilisateur configure déjà le sien.
     const consoleLogger = o.extraArgs.some(a => /^console\b/i.test(a)) ? [] : ['--logger', 'console;verbosity=normal'];
     const args = ['test', project.path, '--no-build', '--nologo', '-c', o.configuration, ...(o.framework ? ['-f', o.framework] : []),
-      '--logger', 'trx', ...consoleLogger, ...(this.coverage ? ['--collect', 'Code Coverage;Format=cobertura'] : []), '--results-directory', dir, ...o.filterArgs, ...o.extraArgs];
+      '--logger', 'trx', ...consoleLogger, ...this.vstestCoverageArgs(project), '--results-directory', dir, ...o.filterArgs, ...o.extraArgs];
     // Debug : testhost attend un débogueur et affiche « Process Id: 1234, Name: dotnet » ; on s'y attache.
     const live = liveLine(onOutcome);
     const debug = this.debug;

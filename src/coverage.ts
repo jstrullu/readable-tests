@@ -69,3 +69,19 @@ export function readCoverage(dir: string): FileCoverageData[] {
   try { walk(dir); } catch { /* dossier absent : pas de couverture */ }
   return mergeCoverage(out);
 }
+
+/**
+ * Réglages de couverture d'un projet : coverage.settings.xml, coverage.runsettings ou un unique *.runsettings,
+ * à côté du projet puis dans les dossiers parents, jusqu'à la racine du dépôt (.git) ou de la solution (.sln).
+ */
+export function findCoverageSettings(projectFile: string): string | undefined {
+  for (let dir = path.dirname(projectFile); ; dir = path.dirname(dir)) {
+    let names: string[];
+    try { names = fs.readdirSync(dir); } catch { return undefined; }
+    const runsettings = names.filter(n => /\.runsettings$/i.test(n));
+    const found = names.find(n => n.toLowerCase() === 'coverage.settings.xml') ?? names.find(n => n.toLowerCase() === 'coverage.runsettings')
+      ?? (runsettings.length === 1 ? runsettings[0] : undefined);
+    if (found) { return path.join(dir, found); }
+    if (names.some(n => n === '.git' || /\.slnx?$/i.test(n)) || path.dirname(dir) === dir) { return undefined; }
+  }
+}
