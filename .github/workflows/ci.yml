@@ -17,8 +17,8 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -30,14 +30,14 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npx vsce package --no-dependencies -o readable-tests.vsix
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: vsix
           path: readable-tests.vsix
@@ -48,8 +48,8 @@ jobs:
     name: Analyse de sécurité
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: jstrullu/cicd-templates/github-actions/actions/security-scan@v1.5.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: jstrullu/cicd-templates/github-actions/actions/security-scan@cb56e529305a270021470b03332510b61af60979 # v1.5.1
         with:
           dd-product: readable-tests
           dd-url: ${{ secrets.DD_URL }}
