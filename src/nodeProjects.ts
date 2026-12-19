@@ -42,6 +42,8 @@ export function inspectNodeFolder(dir: string): TestProject[] {
     if ((test.options?.runner ?? 'vitest') !== 'vitest') { continue; }
     angularVitest = true;
     out.push({
+      // Faux positif : 2e argument littéral 'angular.json', chaîne d'identifiant de projet, jamais ouverte comme fichier.
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
       path: `${path.join(dir, 'angular.json')}#${name}`,
       runner: 'angular', framework: 'vitest', targetFrameworks: [],
       root: dir, label: name, angularProject: name, angularRoot: proj.root ?? '',
