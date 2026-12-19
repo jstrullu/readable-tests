@@ -21,6 +21,8 @@ const configFiles = (base: string) => EXT.map(e => `${base}.${e}`);
  * - Jest : dépendance jest + config jest, clé "jest" du package.json ou script de test "jest".
  */
 export function inspectNodeFolder(dir: string): TestProject[] {
+  // Faux positif : 2e argument littéral sans séparateur ni '..' ; dir = dirname d'un fichier trouvé par workspace.findFiles.
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   const pkgFile = path.join(dir, 'package.json');
   const pkg = readJson(pkgFile);
   if (!pkg) { return []; }
