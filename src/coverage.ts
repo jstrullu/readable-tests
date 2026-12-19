@@ -15,13 +15,15 @@ const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_
 /**
  * Rapport Cobertura (Microsoft Code Coverage, Vitest, Jest) → couverture par fichier.
  * Chemins absolus (.NET) ou relatifs à un élément <source> (Vitest / Jest).
+ * Le rapport est une donnée : un chemin absolu n'est retenu que sous une <source> ou sous `roots` (sinon la classe est écartée).
  */
-export function parseCobertura(xml: string): FileCoverageData[] {
+export function parseCobertura(xml: string, roots: string[] = []): FileCoverageData[] {
   const doc = parser.parse(xml)?.coverage;
   if (!doc) { return []; }
   const sources: string[] = (doc.sources?.source ?? []).map((s: unknown) => String(s).trim());
-  const resolve = (name: string) => {
-    if (path.isAbsolute(name)) { return path.normalize(name); }
+  const allowed = [...sources, ...roots];
+  const resolve = (name: string): string | undefined => {
+    if (path.isAbsolute(name)) { const abs = path.normalize(name); return allowed.some(r => isInside(r, abs)) ? abs : undefined; }
     // Le rapport est une donnée : un nom de fichier qui sort de sa <source> (`..`) est écarté.
     // Validé : les candidats qui sortent de leur <source> sont filtrés (isInside).
     // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
@@ -32,6 +34,7 @@ export function parseCobertura(xml: string): FileCoverageData[] {
   for (const pkg of doc.packages?.package ?? []) {
     for (const cls of pkg.classes?.class ?? []) {
       const file = resolve(String(cls['@_filename'] ?? ''));
+      if (file === undefined) { continue; }
       const cov = byFile.get(file) ?? { file, lines: {}, branches: {} };
       byFile.set(file, cov);
       // Lignes de la classe (celles des méthodes les répètent).
@@ -62,12 +65,12 @@ export function mergeCoverage(all: FileCoverageData[]): FileCoverageData[] {
 }
 
 /** Rapports Cobertura d'un dossier de résultats (VSTest les range dans un sous-dossier par exécution). */
-export function readCoverage(dir: string): FileCoverageData[] {
+export function readCoverage(dir: string, roots: string[] = []): FileCoverageData[] {
   const out: FileCoverageData[] = [];
   const walk = (d: string) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const p = path.join(d, e.name);
-      if (e.isDirectory()) { walk(p); } else if (/cobertura.*\.xml$/i.test(e.name)) { out.push(...parseCobertura(fs.readFileSync(p, 'utf8'))); }
+      if (e.isDirectory()) { walk(p); } else if (/cobertura.*\.xml$/i.test(e.name)) { out.push(...parseCobertura(fs.readFileSync(p, 'utf8'), roots)); }
     }
   };
   try { walk(dir); } catch { /* dossier absent : pas de couverture */ }

@@ -9,7 +9,7 @@ import { TestRunner } from '../src/runner';
 const fixture = (n: string) => path.resolve(__dirname, '../../test/fixtures/coverage', n);
 
 test('Cobertura Microsoft Code Coverage (TUnit, VSTest) : chemin absolu, lignes de la classe, branches', () => {
-  const [c, ...rest] = parseCobertura(fs.readFileSync(fixture('mscodecoverage.cobertura.xml'), 'utf8'));
+  const [c, ...rest] = parseCobertura(fs.readFileSync(fixture('mscodecoverage.cobertura.xml'), 'utf8'), ['/src']);
   assert.equal(rest.length, 0);
   assert.equal(c.file, path.normalize('/src/lib/Calc.cs'));
   assert.deepEqual(c.lines, { 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 0 });
@@ -38,7 +38,7 @@ test('Couverture lue dans un sous-dossier (VSTest : <guid>/<nom>.cobertura.xml)'
     fs.mkdirSync(path.join(tmp, 'b5f9'));
     fs.copyFileSync(fixture('mscodecoverage.cobertura.xml'), path.join(tmp, 'b5f9', 'host_2026-12-14.cobertura.xml'));
     fs.writeFileSync(path.join(tmp, 'results.trx'), '<TestRun />');
-    assert.deepEqual(readCoverage(tmp).map(c => c.file), [path.normalize('/src/lib/Calc.cs')]);
+    assert.deepEqual(readCoverage(tmp, ['/src']).map(c => c.file), [path.normalize('/src/lib/Calc.cs')]);
     assert.deepEqual(readCoverage(path.join(tmp, 'absent')), []);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
@@ -51,7 +51,7 @@ test('MTP avec couverture : --coverage Cobertura, coverage.settings.xml du proje
   runner.coverage = true;
   const fake = path.resolve(__dirname, '../../test/fixtures/fake-mtp-server.js');
   const project = { path: path.join(tmp, 'Shop.Tests.csproj'), runner: 'mtp' as const, framework: 'tunit' as const, targetFrameworks: [] };
-  const cmd = { command: process.execPath, args: [fake], cwd: tmp, targetPath: fake, env: { FAKE_MTP_LOG: path.join(tmp, 'wanted.json'), FAKE_MTP_ARGS: argsFile } };
+  const cmd = { command: process.execPath, args: [fake], cwd: tmp, targetPath: fake, env: { FAKE_MTP_LOG: path.join(tmp, 'wanted.json'), FAKE_MTP_ARGS: argsFile, FAKE_MTP_SRC: path.join(tmp, 'Calc.cs') } };
   try {
     const res = await runner.runMtpServer(project, cmd, { kind: 'all' }, [], () => {});
     if (!res?.ok) { assert.fail(res ? res.error : 'pas de connexion'); }
@@ -59,7 +59,7 @@ test('MTP avec couverture : --coverage Cobertura, coverage.settings.xml du proje
     assert.ok(args.includes('--coverage'));
     assert.equal(args[args.indexOf('--coverage-output-format') + 1], 'cobertura');
     assert.equal(args[args.indexOf('--coverage-settings') + 1], path.join(tmp, 'coverage.settings.xml'));
-    assert.deepEqual(res.coverage?.map(c => c.file), [path.normalize('/src/lib/Calc.cs')]);
+    assert.deepEqual(res.coverage?.map(c => c.file), [path.join(tmp, 'Calc.cs')]);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
@@ -84,6 +84,13 @@ test('Réglages de couverture : à côté du projet, sinon en remontant jusqu\'�
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
+test('Cobertura : un chemin absolu hors <source> et hors racines est écarté, sous une racine il est gardé', () => {
+  const xml = (f: string) => `<coverage><sources><source>/ws/src</source></sources><packages><package><classes>` +
+    `<class filename="${f}"><lines><line number="1" hits="1"/></lines></class></classes></package></packages></coverage>`;
+  assert.deepEqual(parseCobertura(xml('/etc/passwd'), ['/ws']), []);
+  assert.deepEqual(parseCobertura(xml('/ws/lib/A.cs'), ['/ws']).map(c => c.file), [path.normalize('/ws/lib/A.cs')]);
+});
+
 test('Cobertura : un nom de fichier qui sort de la <source> par `..` n\'est pas résolu hors de celle-ci', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-cov-'));
   const src = path.join(dir, 'src');
@@ -93,6 +100,6 @@ test('Cobertura : un nom de fichier qui sort de la <source> par `..` n\'est pas 
     `<class filename="../outside.ts"><lines><line number="1" hits="1"/></lines></class></classes></package></packages></coverage>`;
   try {
     const [c] = parseCobertura(xml);
-    assert.notEqual(c.file, path.join(dir, 'outside.ts'));
+    assert.equal(c.file, '../outside.ts', 'repli : nom brut, jamais le fichier hors <source>');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
