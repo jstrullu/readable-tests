@@ -61,6 +61,8 @@ export function solutionProjects(sln: string): string[] {
   const rels = sln.toLowerCase().endsWith('.slnx')
     ? [...text.matchAll(/<Project\s+[^>]*Path="([^"]+\.(?:cs|fs|vb)proj)"/gi)].map(m => m[1])
     : [...text.matchAll(/^Project\("\{[^}]+\}"\)\s*=\s*"[^"]*",\s*"([^"]+\.(?:cs|fs|vb)proj)"/gmi)].map(m => m[1]);
+  // Chemins lus dans la solution du workspace (fichier local de confiance) ; ils servent uniquement d'identifiants, jamais de lecture.
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   return rels.map(r => path.resolve(dir, r.replace(/\\/g, path.sep).replace(/\//g, path.sep)));
 }
 
