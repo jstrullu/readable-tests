@@ -153,3 +153,12 @@ test('Exclusion JS : un motif regex invalide est ignoré sans casser le filtre J
   delete process.env.READABLE_TESTS_EXCLUDE;
   delete process.env.READABLE_TESTS_JEST_MAJOR;
 });
+
+test('resolveBin : un champ bin qui sort du paquet est refusé', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-bin-'));
+  fs.mkdirSync(path.join(root, 'node_modules/jest'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'node_modules/jest/package.json'), JSON.stringify({ version: '1', bin: { jest: '../../evil.js' } }));
+  try {
+    assert.equal(resolveBin(root, 'jest', 'jest'), undefined);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

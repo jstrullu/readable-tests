@@ -88,13 +88,50 @@ export function inspectProject(csproj: string, override: 'auto' | Runner = 'auto
   return { path: csproj, runner, framework, targetFrameworks: tfms, references: projectReferences(csproj) };
 }
 
+/** realpath d'un chemin qui peut ne pas exister : on résout le plus proche ancêtre existant, puis on recolle le reste. */
+function realPath(p: string): string {
+  try { return fs.realpathSync(p); } catch {
+    const parent = path.dirname(p);
+    return parent === p ? p : path.join(realPath(parent), path.basename(p));
+  }
+}
+
+/** Vrai si `target` est `base` ou se trouve dessous une fois les liens symboliques résolus : garde contre `..`, chemins absolus et symlinks sortants. */
+export function isInside(base: string, target: string): boolean {
+  const rel = path.relative(realPath(base), realPath(target));
+  return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+}
+
+/** Premier `rel` existant sous l'une des racines ; un `rel` qui sort de sa racine (`..`) est ignoré. */
+export function firstExistingInside(roots: string[], rel: string): string | undefined {
+  // Validé : le chemin n'est retenu que s'il reste sous sa racine (isInside).
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+  return roots.map(r => ({ r, p: path.join(r, rel) })).find(({ r, p }) => isInside(r, p) && fs.existsSync(p))?.p;
+}
+
+/** Racine du dépôt (.git) ou de la solution (.sln/.slnx) au-dessus d'un projet ; à défaut, son dossier. */
+function repoRoot(csproj: string): string {
+  for (let dir = path.dirname(csproj); ; dir = path.dirname(dir)) {
+    let names: string[] = [];
+    try { names = fs.readdirSync(dir); } catch { /* illisible : on remonte */ }
+    if (names.some(n => n === '.git' || /\.slnx?$/i.test(n))) { return dir; }
+    if (path.dirname(dir) === dir) { return path.dirname(csproj); }
+  }
+}
+
 /** .csproj référencés par ProjectReference, transitivement (les chemins avec propriétés MSBuild sont ignorés). */
-export function projectReferences(csproj: string, seen = new Set<string>()): string[] {
+export function projectReferences(csproj: string, seen = new Set<string>(), root = repoRoot(csproj)): string[] {
   let content: string;
   try { content = fs.readFileSync(csproj, 'utf8'); } catch { return []; }
   for (const m of content.matchAll(/<ProjectReference\b[^>]*\bInclude="([^"$]+)"/gi)) {
+    // Validé : seul un Include .csproj/.fsproj/.vbproj sous la racine du dépôt est suivi (tests juste en dessous).
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     const ref = path.resolve(path.dirname(csproj), m[1].replace(/[\\/]/g, path.sep));
-    if (!seen.has(ref)) { seen.add(ref); projectReferences(ref, seen); }
+    // Seuls les fichiers projet sont suivis : un Include détourné ne fait pas lire un fichier quelconque.
+    if (!/\.(?:cs|fs|vb)proj$/i.test(ref)) { continue; }
+    // ...et il doit rester sous la racine du dépôt/solution (pas d'Include absolu ni de `..` hors dépôt).
+    if (!isInside(root, ref)) { continue; }
+    if (!seen.has(ref)) { seen.add(ref); projectReferences(ref, seen, root); }
   }
   return [...seen];
 }
