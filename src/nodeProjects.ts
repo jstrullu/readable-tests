@@ -8,6 +8,8 @@ function readJson(file: string): any {
 }
 
 function hasAny(dir: string, names: string[]): boolean {
+  // names = noms de fichiers de config constants (voir configFiles) ; dir = dossier du workspace.
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   return names.some(n => fs.existsSync(path.join(dir, n)));
 }
 
