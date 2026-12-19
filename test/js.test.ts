@@ -141,3 +141,15 @@ test('Exclusion JS : glob → regex et module --filter de Jest (formats Jest 29 
   delete process.env.READABLE_TESTS_EXCLUDE;
   delete process.env.READABLE_TESTS_JEST_MAJOR;
 });
+
+test('Exclusion JS : un motif regex invalide est ignoré sans casser le filtre Jest', async () => {
+  const filterPath = path.resolve(__dirname, '../../reporters/jest-filter.cjs');
+  const files = [path.join(process.cwd(), 'src', 'a.test.js'), path.join(process.cwd(), 'wwwroot', 'b.test.js')];
+  process.env.READABLE_TESTS_EXCLUDE = JSON.stringify(['(', '^wwwroot/']);
+  process.env.READABLE_TESTS_JEST_MAJOR = '30';
+  delete require.cache[filterPath];
+  const filter = require(filterPath) as (p: string[]) => Promise<{ filtered: unknown[] }>;
+  assert.deepEqual((await filter(files)).filtered, [files[0]]);
+  delete process.env.READABLE_TESTS_EXCLUDE;
+  delete process.env.READABLE_TESTS_JEST_MAJOR;
+});
