@@ -62,6 +62,8 @@ export function readCoverage(dir: string): FileCoverageData[] {
   const out: FileCoverageData[] = [];
   const walk = (d: string) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      // Faux positif : e.name est une entrée de readdirSync (un seul segment).
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
       const p = path.join(d, e.name);
       if (e.isDirectory()) { walk(p); } else if (/cobertura.*\.xml$/i.test(e.name)) { out.push(...parseCobertura(fs.readFileSync(p, 'utf8'))); }
     }
@@ -81,6 +83,8 @@ export function findCoverageSettings(projectFile: string): string | undefined {
     const runsettings = names.filter(n => /\.runsettings$/i.test(n));
     const found = names.find(n => n.toLowerCase() === 'coverage.settings.xml') ?? names.find(n => n.toLowerCase() === 'coverage.runsettings')
       ?? (runsettings.length === 1 ? runsettings[0] : undefined);
+    // Faux positif : found est un nom d'entrée de readdirSync (un seul segment).
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     if (found) { return path.join(dir, found); }
     if (names.some(n => n === '.git' || /\.slnx?$/i.test(n)) || path.dirname(dir) === dir) { return undefined; }
   }

@@ -109,6 +109,8 @@ export async function goToJsTest(r: TestResult, group: boolean): Promise<boolean
   if (!r.file || !fs.existsSync(r.file)) { return false; }
   if (!group) {
     const frame = firstUserFrame(r);
+    // Faux positif : path.resolve sert uniquement à comparer deux chemins, aucun accès fichier sur le résultat.
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     if (frame && path.resolve(frame.local) === path.resolve(r.file)) { await openLocation(frame.local, frame.line); return true; }
     if (r.line) { await openLocation(r.file, r.line); return true; }
   }
