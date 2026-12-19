@@ -28,6 +28,8 @@ export function inspectNodeFolder(dir: string): TestProject[] {
   const testScript: string = pkg.scripts?.test ?? '';
   const out: TestProject[] = [];
 
+  // Faux positif : 2e argument littéral 'angular.json' ; dir = dirname d'un package.json trouvé par workspace.findFiles.
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   const ng = fs.existsSync(path.join(dir, 'angular.json')) ? readJson(path.join(dir, 'angular.json')) : undefined;
   let angularVitest = false;
   for (const [name, proj] of Object.entries<any>(ng?.projects ?? {})) {
