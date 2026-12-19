@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { XMLParser } from 'fast-xml-parser';
+import { isInside } from './projects';
 
 /** Couverture d'un fichier source : exécutions par ligne, branches (couvertes, total) par ligne. */
 export interface FileCoverageData {
@@ -21,7 +22,10 @@ export function parseCobertura(xml: string): FileCoverageData[] {
   const sources: string[] = (doc.sources?.source ?? []).map((s: unknown) => String(s).trim());
   const resolve = (name: string) => {
     if (path.isAbsolute(name)) { return path.normalize(name); }
-    const candidates = sources.map(s => path.join(s, name));
+    // Le rapport est une donnée : un nom de fichier qui sort de sa <source> (`..`) est écarté.
+    // Validé : les candidats qui sortent de leur <source> sont filtrés (isInside).
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+    const candidates = sources.map(s => path.join(s, name)).filter((c, i) => isInside(sources[i], c));
     return candidates.find(c => fs.existsSync(c)) ?? candidates[0] ?? name;
   };
   const byFile = new Map<string, FileCoverageData>();

@@ -83,3 +83,16 @@ test('Réglages de couverture : à côté du projet, sinon en remontant jusqu\'�
     assert.equal(findCoverageSettings(project('A/A.csproj')), path.join(tmp, 'repo/src/A/coverage.settings.xml'), 'le plus proche gagne');
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
+
+test('Cobertura : un nom de fichier qui sort de la <source> par `..` n\'est pas résolu hors de celle-ci', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-cov-'));
+  const src = path.join(dir, 'src');
+  fs.mkdirSync(src);
+  fs.writeFileSync(path.join(dir, 'outside.ts'), '');
+  const xml = `<coverage><sources><source>${src}</source></sources><packages><package><classes>` +
+    `<class filename="../outside.ts"><lines><line number="1" hits="1"/></lines></class></classes></package></packages></coverage>`;
+  try {
+    const [c] = parseCobertura(xml);
+    assert.notEqual(c.file, path.join(dir, 'outside.ts'));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

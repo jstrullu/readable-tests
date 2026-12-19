@@ -3,7 +3,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { projectReferences, TestProject, watchTargets } from '../src/projects';
+import { firstExistingInside, isInside, projectReferences, TestProject, watchTargets } from '../src/projects';
 
 const R = path.resolve('/repo');
 const at = (...p: string[]) => path.join(R, ...p);
@@ -45,5 +45,29 @@ test('projectReferences : transitif, séparateurs Windows, cycles', () => {
   write('B/B.csproj', ['../A/A.csproj']);
   try {
     assert.deepEqual(projectReferences(path.join(dir, 'T/T.csproj')).sort(), [path.join(dir, 'A/A.csproj'), path.join(dir, 'B/B.csproj')]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('projectReferences : un Include qui ne vise pas un fichier projet n\'est pas suivi', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-refs-evil-'));
+  fs.mkdirSync(path.join(dir, 'T'));
+  fs.writeFileSync(path.join(dir, 'secret.txt'), '<ProjectReference Include="x/X.csproj" />');
+  fs.writeFileSync(path.join(dir, 'T/T.csproj'), '<Project><ProjectReference Include="../secret.txt" /></Project>');
+  try {
+    assert.deepEqual(projectReferences(path.join(dir, 'T/T.csproj')), []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('isInside / firstExistingInside : `..` et chemins absolus sortent de la racine', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-inside-'));
+  const root = path.join(dir, 'ws');
+  fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'src/a.ts'), '');
+  fs.writeFileSync(path.join(dir, 'outside.txt'), '');
+  try {
+    assert.ok(isInside(root, root) && isInside(root, path.join(root, 'src/a.ts')));
+    assert.ok(!isInside(root, path.join(root, '..', 'outside.txt')) && !isInside(root, path.join(dir, 'wsx')));
+    assert.equal(firstExistingInside([root], 'src/a.ts'), path.join(root, 'src/a.ts'));
+    assert.equal(firstExistingInside([root], '../outside.txt'), undefined, 'existe mais hors de la racine');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

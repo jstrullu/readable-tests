@@ -86,12 +86,29 @@ export function inspectProject(csproj: string, override: 'auto' | Runner = 'auto
   return { path: csproj, runner, framework, targetFrameworks: tfms, references: projectReferences(csproj) };
 }
 
+/** Vrai si `target` est `base` ou se trouve dessous (après normalisation) : garde contre `..` et les chemins absolus. */
+export function isInside(base: string, target: string): boolean {
+  const rel = path.relative(base, target);
+  return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+}
+
+/** Premier `rel` existant sous l'une des racines ; un `rel` qui sort de sa racine (`..`) est ignoré. */
+export function firstExistingInside(roots: string[], rel: string): string | undefined {
+  // Validé : le chemin n'est retenu que s'il reste sous sa racine (isInside).
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+  return roots.map(r => ({ r, p: path.join(r, rel) })).find(({ r, p }) => isInside(r, p) && fs.existsSync(p))?.p;
+}
+
 /** .csproj référencés par ProjectReference, transitivement (les chemins avec propriétés MSBuild sont ignorés). */
 export function projectReferences(csproj: string, seen = new Set<string>()): string[] {
   let content: string;
   try { content = fs.readFileSync(csproj, 'utf8'); } catch { return []; }
   for (const m of content.matchAll(/<ProjectReference\b[^>]*\bInclude="([^"$]+)"/gi)) {
+    // Validé : seul un Include se terminant par .csproj/.fsproj/.vbproj est suivi (test juste en dessous).
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     const ref = path.resolve(path.dirname(csproj), m[1].replace(/[\\/]/g, path.sep));
+    // Seuls les fichiers projet sont suivis : un Include détourné ne fait pas lire un fichier quelconque.
+    if (!/\.(?:cs|fs|vb)proj$/i.test(ref)) { continue; }
     if (!seen.has(ref)) { seen.add(ref); projectReferences(ref, seen); }
   }
   return [...seen];
