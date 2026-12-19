@@ -103,6 +103,8 @@ export class TestRunner {
       let partial = '';
       let done = false;
       let drain: NodeJS.Timeout | undefined;
+      // Faux positif : cmd = réglage dotnetPath/nodePath de l'utilisateur ou exécutable de test du projet de confiance ; shell:false, args en tableau.
+      // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
       const child = spawn(cmd, args, {
         cwd,
         env: { ...process.env, ...ENV, ...opts.env },
