@@ -59,6 +59,8 @@ export function inspectNodeFolder(dir: string): TestProject[] {
 export function findPackage(fromDir: string, name: string): { dir: string; json: any } | undefined {
   let dir = fromDir;
   for (;;) {
+    // Faux positif : name vient toujours d'un littéral (jest, vitest, @angular/cli) ; dir remonte depuis le dossier du workspace.
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     const p = path.join(dir, 'node_modules', name, 'package.json');
     if (fs.existsSync(p)) { return { dir: path.dirname(p), json: readJson(p) }; }
     const parent = path.dirname(dir);
