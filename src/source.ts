@@ -81,7 +81,11 @@ export async function goToTest(className: string, methodName: string | undefined
   } catch { /* pas de fournisseur de symboles */ }
 
   const pattern = methodName
+    // Faux positif : methodName est échappé par escapeRegex (tous les métacaractères) ; le reste du motif est constant.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     ? new RegExp(`\\b${escapeRegex(methodName)}\\s*[(<]`)
+    // Faux positif : shortClass est échappé par escapeRegex ; le reste du motif est constant.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     : new RegExp(`\\b(class|record|struct)\\s+${escapeRegex(shortClass)}\\b`);
   const candidates = [
     ...(await vscode.workspace.findFiles(`**/${shortClass}*.cs`, '**/{bin,obj}/**', 50)),
@@ -118,6 +122,8 @@ export async function goToJsTest(r: TestResult, group: boolean): Promise<boolean
   const title = group ? r.suite?.[r.suite.length - 1] : r.methodName;
   const fn = group ? '(?:describe|suite|context)' : '(?:it|test|specify)';
   if (title) {
+    // Faux positif : fn est une constante locale, title est échappé par escapeRegex.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     const re = new RegExp(`\\b${fn}(?:\\.\\w+)*\\(\\s*(['"\`])${escapeRegex(title)}\\1`);
     const idx = lines.findIndex(l => re.test(l));
     if (idx >= 0) { await openLocation(r.file, idx + 1); return true; }
