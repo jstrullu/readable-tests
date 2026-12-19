@@ -12,6 +12,8 @@ const strip = s => (typeof s === 'string' ? s.replace(ANSI, '') : s);
 /** pretty-format du projet (même rendu que les messages Jest), sinon util.inspect. */
 function makeFormatter(rootDir) {
   try {
+    // rootDir vient de la config Jest locale (pas d'entrée externe) ; basename fixe.
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     const req = createRequire(path.join(rootDir || process.cwd(), 'package.json'));
     const pf = req('pretty-format');
     const format = pf.format || pf.default || pf;
