@@ -23,6 +23,8 @@ export function activate(context: vscode.ExtensionContext): void {
   setTranslator((message, args) => vscode.l10n.t(message, ...args));
   const output = vscode.window.createOutputChannel('Readable Tests');
   const storage = (context.storageUri ?? context.globalStorageUri).fsPath;
+  // Faux positif : storage = storageUri/globalStorageUri fournis par VS Code ; 2e argument littéral.
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   const runsDir = path.join(storage, 'runs');
   // Dossiers de résultats laissés par une exécution annulée ou interrompue (fichier verrouillé à l'époque).
   fs.rm(runsDir, { recursive: true, force: true }, () => { /* best effort */ });

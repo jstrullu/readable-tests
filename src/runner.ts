@@ -295,6 +295,8 @@ export class TestRunner {
     }
     const dir = this.newResultsDir(project);
     const run = (trxSwitch: string) => this.exec(cmd.command,
+      // Faux positif : dir = newResultsDir ; nom littéral.
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
       [...cmd.args, '-noLogo', '-noColor', trxSwitch, path.join(dir, 'results.trx'), ...filterArgs, ...extraArgs],
       cmd.cwd, { env: cmd.env, capture: true, debugType: 'coreclr' });
     let res = await run('-result-trx');
@@ -332,7 +334,11 @@ export class TestRunner {
   async runNode(project: TestProject, target: RunTarget, o: { nodePath: string; reportersDir: string; extraArgs: string[]; exclude: string[] }, onResults?: (results: TestResult[]) => void): Promise<ProjectRunStatus> {
     const root = project.root!;
     const dir = this.newResultsDir(project);
+    // Faux positif : dir = newResultsDir ; nom littéral.
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     const output = path.join(dir, 'results.json');
+    // Faux positif : dir = newResultsDir ; nom littéral.
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     const progress = path.join(dir, 'progress.ndjson');
     const sel = jsSelection(target, root, project);
 
@@ -342,16 +348,22 @@ export class TestRunner {
     if (project.runner === 'jest') {
       script = resolveBin(root, 'jest', 'jest');
       // --filter (module) plutôt que --testPathIgnorePatterns, qui remplacerait celui de la configuration.
+      // Faux positif : reportersDir = dossier de l'extension ; nom littéral.
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
       const filter = o.exclude.length ? [`--filter=${path.join(o.reportersDir, 'jest-filter.cjs')}`] : [];
       env.READABLE_TESTS_EXCLUDE = JSON.stringify(o.exclude.map(globToRegExpSource));
       env.READABLE_TESTS_JEST_MAJOR = String(script ? majorVersion(script.version) : 30);
       args = ['--ci', '--testLocationInResults', ...(this.debug ? ['--runInBand'] : []),
+        // Faux positif : reportersDir = dossier de l'extension ; nom littéral.
+        // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
         ...(this.coverage ? ['--coverage', '--coverageReporters=cobertura', `--coverageDirectory=${dir}`] : []), '--passWithNoTests', '--reporters=default', `--reporters=${path.join(o.reportersDir, 'jest.cjs')}`, ...filter,
         ...(sel.pattern ? ['-t', sel.pattern] : []), ...o.extraArgs, ...(sel.files.length ? ['--runTestsByPath', ...sel.files] : [])];
     } else if (project.runner === 'angular') {
       script = resolveBin(root, '@angular/cli', 'ng');
       // --exclude remplace l'option d'angular.json : on la reprend.
       const exclude = o.exclude.length ? [...new Set([...(project.angularExclude ?? []), ...o.exclude])] : [];
+      // Faux positif : reportersDir = dossier de l'extension ; nom littéral.
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
       args = ['test', project.angularProject!, '--no-watch', '--no-progress', '--reporters=default', `--reporters=${path.join(o.reportersDir, 'vitest.mjs')}`,
         ...sel.files.map(f => `--include=${f}`), ...exclude.map(g => `--exclude=${g}`), ...(sel.pattern ? [`--filter=${sel.pattern}`] : []), ...o.extraArgs];
     } else {
@@ -360,6 +372,8 @@ export class TestRunner {
       // --exclude de Vitest s'ajoute aux exclusions de la configuration.
       // reportOnFailure : sans lui, Vitest n'écrit pas la couverture si un test échoue.
       const coverage = this.coverage ? ['--coverage.enabled', '--coverage.reporter=cobertura', `--coverage.reportsDirectory=${dir}`, '--coverage.reportOnFailure'] : [];
+      // Faux positif : reportersDir = context.asAbsolutePath('reporters') ; nom de fichier littéral.
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
       args = ['run', '--reporter=default', `--reporter=${path.join(o.reportersDir, 'vitest.mjs')}`, '--passWithNoTests', ...withLocation, ...coverage,
         ...o.exclude.map(g => `--exclude=${g}`), ...(sel.pattern ? ['-t', sel.pattern] : []), ...o.extraArgs, ...sel.files];
     }
@@ -396,6 +410,8 @@ export class TestRunner {
   }
 
   private newResultsDir(project: TestProject): string {
+    // Faux positif : resultsRoot = stockage VS Code ; le segment ajouté est Date.now + aléa + basename (un seul segment).
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     const dir = path.join(this.resultsRoot, `${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${path.basename(project.path, path.extname(project.path))}`);
     fs.mkdirSync(dir, { recursive: true });
     return dir;
@@ -432,6 +448,8 @@ export class TestRunner {
 
 /** Variables d'environnement du premier profil "Project" de launchSettings.json (comme `dotnet run`). */
 export function readLaunchSettingsEnv(csproj: string, log?: Log): Record<string, string> {
+  // Faux positif : csproj trouvé par findFiles ; segments littéraux.
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   const file = path.join(path.dirname(csproj), 'Properties', 'launchSettings.json');
   if (!fs.existsSync(file)) { return {}; }
   try {
@@ -505,6 +523,8 @@ function findTrx(dir: string): string[] {
   const out: string[] = [];
   const walk = (d: string) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      // Faux positif : e.name est une entrée de readdirSync (un seul segment, jamais '..' ni séparateur).
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
       const p = path.join(d, e.name);
       if (e.isDirectory()) { walk(p); } else if (e.name.toLowerCase().endsWith('.trx')) { out.push(p); }
     }
@@ -539,6 +559,8 @@ function escapeRegex(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/g
  */
 export function jsSelection(target: RunTarget, root: string, project: Pick<TestProject, 'runner' | 'angularRoot'>): { files: string[]; pattern?: string } {
   if (target.kind !== 'js') { return { files: [] }; }
+  // Faux positif : base ne sert qu'à path.relative (calcul de chaîne), aucun accès fichier.
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   const base = project.runner === 'angular' ? path.join(root, project.angularRoot ?? '') : root;
   const files = [...new Set(target.tests.map(x => path.relative(base, x.file).split(path.sep).join('/')))];
   // Un fichier entier demandé (erreur de chargement) : pas de filtre de nom.

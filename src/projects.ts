@@ -37,6 +37,8 @@ function effectiveContent(csproj: string): string {
   let dir = path.dirname(csproj);
   for (let i = 0; i < 10; i++) {
     for (const f of ['Directory.Build.props', 'Directory.Packages.props']) {
+      // Faux positif : f parcourt un tableau littéral (Directory.Build.props, Directory.Packages.props) ; dir remonte depuis le .csproj du workspace.
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
       const p = path.join(dir, f);
       if (fs.existsSync(p)) {
         try { content += '\n' + fs.readFileSync(p, 'utf8'); } catch { /* ignore */ }
@@ -109,6 +111,8 @@ const DOTNET_INPUT = /\.(cs|fs|vb|razor|cshtml|xaml|resx|json|config|csproj|fspr
 export function watchTargets(file: string, projects: TestProject[]): string[] {
   if (IGNORED.test(file)) { return []; }
   const contains = (dir: string) => { const rel = path.relative(dir, file); return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel); };
+  // Faux positif : calcul de chaîne pour contains() ; aucun accès au système de fichiers.
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
   const jsRoot = (p: TestProject) => path.join(p.root ?? '', p.angularRoot ?? '');
   const js = projects.filter(p => isNodeRunner(p.runner) && contains(jsRoot(p)));
   if (js.length) {
