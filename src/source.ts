@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { Frame, parseStack } from './errorFormat';
 import { TestResult } from './model';
+import { firstExistingInside } from './projects';
 
 const cache = new Map<string, string | undefined>();
 
@@ -20,7 +21,7 @@ export function resolveSource(file: string): string | undefined {
     resolved = file;
   } else if (/^[\\/]_\d*[\\/]/.test(file)) {
     const rel = file.replace(/^[\\/]_\d*[\\/]/, '');
-    resolved = (vscode.workspace.workspaceFolders ?? []).map(f => path.join(f.uri.fsPath, rel)).find(p => fs.existsSync(p));
+    resolved = firstExistingInside((vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath), rel);
   }
   cache.set(file, resolved);
   return resolved;

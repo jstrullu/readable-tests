@@ -402,7 +402,7 @@ export class TestRunner {
       if (res.code === null) { return { ok: false, error: t('Cannot start "{0}".', o.nodePath) }; }
       if (!fs.existsSync(output)) { return { ok: false, error: t('No results produced (code {0}): see the output.', res.code) }; }
       const report = JSON.parse(fs.readFileSync(output, 'utf8')) as ReporterOutput;
-      return { ok: true, results: convertReport(report, project.path, root), coverage: this.coverage ? readCoverage(dir) : undefined };
+      return { ok: true, results: convertReport(report, project.path, root), coverage: this.coverage ? readCoverage(dir, [root]) : undefined };
     } catch (e) {
       return { ok: false, error: t('Cannot read results: {0}', (e as Error).message) };
     } finally {
@@ -438,7 +438,7 @@ export class TestRunner {
       let warning: string | undefined;
       if (noMatchCode !== undefined && exitCode === noMatchCode) { warning = t('No test matches the filter.'); }
       else if (exitMessage(exitCode)) { warning = `${exitMessage(exitCode)} ${t('Partial results.')}`; }
-      return { ok: true, results, warning, coverage: this.coverage ? readCoverage(dir) : undefined };
+      return { ok: true, results, warning, coverage: this.coverage ? readCoverage(dir, [path.dirname(project.path), ...(project.references ?? []).map(path.dirname)]) : undefined };
     } catch (e) {
       return { ok: false, error: t('Cannot read results: {0}', (e as Error).message) };
     } finally {

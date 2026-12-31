@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { TestProject } from './projects';
+import { isInside, TestProject } from './projects';
 import { stripJsonComments } from './runner';
 
 function readJson(file: string): any {
@@ -83,7 +83,12 @@ export function resolveBin(fromDir: string, pkgName: string, binName: string): {
   if (!pkg?.json) { return undefined; }
   const bin = typeof pkg.json.bin === 'string' ? pkg.json.bin : pkg.json.bin?.[binName];
   if (!bin) { return undefined; }
-  return { script: path.join(pkg.dir, bin), version: String(pkg.json.version ?? '0') };
+  // Validé : le résultat est refusé s'il sort de pkg.dir (isInside, ci-dessous).
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+  const script = path.join(pkg.dir, bin);
+  // `bin` vient du package.json du paquet : il ne doit pas pointer hors du paquet.
+  if (!isInside(pkg.dir, script)) { return undefined; }
+  return { script, version: String(pkg.json.version ?? '0') };
 }
 
 export function majorVersion(v: string): number { return parseInt(v.split('.')[0], 10) || 0; }

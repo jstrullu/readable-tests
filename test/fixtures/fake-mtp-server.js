@@ -60,7 +60,7 @@ connect((msg, send, socket) => {
       updates(send, msg.params.runId, [{ ...t, 'execution-state': state, 'time.duration-ms': 12, ...(state === 'failed' ? { 'error.message': 'boom' } : {}) }]);
     }
     if (resultsDir) { fs.writeFileSync(path.join(resultsDir, 'results.trx'), fs.readFileSync(path.join(__dirname, 'tunit-mtp.trx'))); }
-    if (resultsDir && args.includes('--coverage')) { fs.writeFileSync(path.join(resultsDir, arg('--coverage-output')), fs.readFileSync(path.join(__dirname, 'coverage', 'mscodecoverage.cobertura.xml'))); }
+    if (resultsDir && args.includes('--coverage')) { fs.writeFileSync(path.join(resultsDir, arg('--coverage-output')), fs.readFileSync(path.join(__dirname, 'coverage', 'mscodecoverage.cobertura.xml'), 'utf8').replace('/src/lib/Calc.cs', process.env.FAKE_MTP_SRC || '/src/lib/Calc.cs')); }
     send({ jsonrpc: '2.0', id: msg.id, result: { attachments: [] } });
   } else if (msg.method === 'exit') {
     socket.end(); controller.end();
